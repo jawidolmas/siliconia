@@ -41,6 +41,8 @@ export interface Checker<I = unknown, S = unknown> {
   type: string;
   /** False for types where a hidden case makes no sense (for example, pure prediction). */
   allowsHidden: boolean;
+  /** Most cases a challenge of this type may have. Use 1 when one submission cannot fit several cases. */
+  maxCases?: number;
   /** Turn raw learner input into a typed submission. Throw an Error with a learner-readable message. */
   parseSubmission(raw: unknown): S;
   /** Authoring errors in one case input (for example, a program that does not assemble). */
