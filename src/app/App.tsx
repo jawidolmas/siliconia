@@ -12,7 +12,7 @@ export function App() {
   return (
     <div className="app">
       <nav className="rail" aria-label="Main">
-        <div className="brand">HW Lab</div>
+        <div className="brand">Siliconia Lab</div>
         {destinations.map((d) => (
           <button key={d.id} className={d.id === dest ? "nav active" : "nav"} onClick={() => setDest(d.id)} aria-current={d.id === dest ? "page" : undefined}>
             <span>{d.title}</span>
