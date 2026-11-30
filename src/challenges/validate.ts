@@ -30,6 +30,7 @@ export function validateChallenge(c: Challenge, checkers: CheckerRegistry): stri
     if (k.visibility === "hidden" && !checker.allowsHidden) at(`type "${c.type}" does not allow hidden cases ("${k.id}").`);
     for (const e of checker.validateCase(k.input)) at(`case "${k.id}": ${e}`);
   }
+  if (checker.maxCases !== undefined && c.cases.length > checker.maxCases) at(`type "${c.type}" allows at most ${checker.maxCases} case(s).`);
   if (!c.cases.some((k) => k.visibility === "public")) at("needs at least one public case.");
   if (checker.allowsHidden && !c.cases.some((k) => k.visibility === "hidden")) at("needs at least one hidden case.");
 
