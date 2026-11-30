@@ -1,0 +1,141 @@
+import { FAULT_IDS, type ConfigureCacheInput, type FindBugInput, type PredictInput } from "../challenges/checkers";
+import type { Case, Challenge, Verdict } from "../challenges";
+
+/** Pure view logic for the Challenge Arena. No React here, so it can be tested without a browser. */
+
+export interface Option { value: string; label: string }
+export interface Field {
+  key: string;
+  label: string;
+  kind: "text" | "select";
+  options?: Option[];
+  hint?: string;
+}
+export interface CaseView { code?: string; codeLabel?: string; facts: string[] }
+
+export const TYPE_LABEL: Record<string, string> = {
+  "predict-cpu": "Predict the execution",
+  "find-bug-cpu": "Find the bug",
+  "configure-cache": "Configure the architecture",
+};
+export const LAB_LABEL: Record<string, string> = { cpu: "CPU", cache: "Cache", ram: "RAM" };
+
+const FAULT_LABEL: Record<string, string> = {
+  none: "No fault (healthy CPU)",
+  "regwrite-stuck-low": "regWrite stuck at 0",
+  "alusrc-stuck-low": "aluSrc stuck at 0",
+};
+
+const CACHE_FIELDS: Record<string, Field> = {
+  size: { key: "size", label: "Cache size (bytes)", kind: "text", hint: "A power of two, for example 64" },
+  block: { key: "block", label: "Block size (bytes)", kind: "text", hint: "A power of two, for example 16" },
+  ways: { key: "ways", label: "Ways", kind: "text", hint: "1 is direct-mapped. 0 is fully associative." },
+  policy: {
+    key: "policy", label: "Replacement policy", kind: "select",
+    options: [{ value: "", label: "Choose a policy" }, { value: "lru", label: "LRU" }, { value: "fifo", label: "FIFO" }, { value: "random", label: "Random" }],
+  },
+};
+
+export function fieldsFor(c: Challenge): Field[] {
+  switch (c.type) {
+    case "predict-cpu": {
+      const input = c.cases[0].input as PredictInput;
+      return [
+        ...input.ask.regs.map((r): Field => ({ key: `reg:${r}`, label: `x${r}`, kind: "text", hint: "Decimal or 0x hex" })),
+        ...(input.ask.mem ?? []).map((w): Field => ({ key: `mem:${w}`, label: `Data memory word ${w}`, kind: "text", hint: "Decimal or 0x hex" })),
+      ];
+    }
+    case "find-bug-cpu":
+      return [{
+        key: "fault", label: "Which fault explains the result?", kind: "select",
+        options: [{ value: "", label: "Choose a fault" }, ...FAULT_IDS.map((f) => ({ value: f, label: FAULT_LABEL[f] }))],
+      }];
+    case "configure-cache": {
+      const free = new Set(c.cases.flatMap((k) => (k.input as ConfigureCacheInput).free));
+      return ["size", "block", "ways", "policy"].filter((k) => free.has(k as never)).map((k) => CACHE_FIELDS[k]);
+    }
+    default:
+      return [];
+  }
+}
+
+/** Turn what the learner typed into the raw submission the checker expects. Empty fields are left out. */
+export function toSubmission(c: Challenge, values: Record<string, string>): unknown {
+  const v = (k: string) => (values[k] ?? "").trim();
+  switch (c.type) {
+    case "predict-cpu": {
+      const regs: Record<string, string> = {}, mem: Record<string, string> = {};
+      for (const [k, val] of Object.entries(values)) {
+        if (!val.trim()) continue;
+        if (k.startsWith("reg:")) regs[k.slice(4)] = val.trim();
+        if (k.startsWith("mem:")) mem[k.slice(4)] = val.trim();
+      }
+      return { regs, mem };
+    }
+    case "find-bug-cpu":
+      return { fault: v("fault") };
+    case "configure-cache": {
+      const out: Record<string, string> = {};
+      for (const f of fieldsFor(c)) if (v(f.key)) out[f.key] = v(f.key);
+      return out;
+    }
+    default:
+      return values;
+  }
+}
+
+const list = (vals: Record<string, number>, name: (k: string) => string) =>
+  Object.entries(vals).map(([k, n]) => `${name(k)} = ${n}`).join(", ");
+
+const FIXED_LABEL: Record<string, (v: unknown) => string> = {
+  block: (v) => `block size ${v} B`,
+  policy: (v) => `replacement ${String(v).toUpperCase()}`,
+  hitTime: (v) => `hit time ${v} cycle(s)`,
+  missPenalty: (v) => `miss penalty ${v} cycles`,
+  size: (v) => `size ${v} B`,
+  ways: (v) => (v === 0 ? "fully associative" : `${v}-way`),
+};
+
+/** What to show the learner for one case. Hidden cases return null: the page shows only their label. */
+export function caseView(c: Challenge, k: Case): CaseView | null {
+  if (k.visibility === "hidden") return null;
+  switch (c.type) {
+    case "predict-cpu": {
+      const i = k.input as PredictInput;
+      const facts = ["All registers and memory start at 0."];
+      if (i.fault && i.fault !== "none") facts.push(`Fault active: ${FAULT_LABEL[i.fault]}.`);
+      return { codeLabel: "Program", code: i.program, facts };
+    }
+    case "find-bug-cpu": {
+      const i = k.input as FindBugInput;
+      const parts = [list(i.observed.regs, (r) => `x${r}`), list(i.observed.mem ?? {}, (w) => `mem[${w}]`)].filter(Boolean);
+      return { codeLabel: "Program", code: i.program, facts: [`Final values on the faulty CPU: ${parts.join(", ")}.`] };
+    }
+    case "configure-cache": {
+      const i = k.input as ConfigureCacheInput;
+      const goal = [
+        i.goal.minHits !== undefined ? `at least ${i.goal.minHits} hits` : "",
+        i.goal.maxAmat !== undefined ? `AMAT at most ${i.goal.maxAmat}` : "",
+      ].filter(Boolean).join(" and ");
+      const fixed = Object.entries(i.fixed ?? {}).map(([key, val]) => (FIXED_LABEL[key] ?? (() => `${key} ${val}`))(val));
+      return {
+        codeLabel: "Access trace (R is a read)",
+        code: i.trace,
+        facts: [`Goal: ${goal}.`, `Size budget: ${i.maxSize} B.`, `You choose: ${i.free.join(", ")}.`, ...(fixed.length ? [`Fixed: ${fixed.join(", ")}.`] : [])],
+      };
+    }
+    default:
+      return { facts: [] };
+  }
+}
+
+export function verdictSummary(v: Verdict): string {
+  if (v.error) return v.error;
+  const hidden = v.hiddenTotal ? ` and ${v.hiddenPassed} of ${v.hiddenTotal} hidden` : "";
+  const head = v.passed ? "Passed." : "Not yet.";
+  return `${head} ${v.publicPassed} of ${v.publicTotal} visible${hidden} cases passed.`;
+}
+
+export type Status = "new" | "tried" | "passed";
+export const statusOf = (attempts: number, passed: boolean): Status => (passed ? "passed" : attempts > 0 ? "tried" : "new");
+export const STATUS_LABEL: Record<Status, string> = { new: "Not started", tried: "In progress", passed: "Passed" };
