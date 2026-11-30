@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { LabShell } from "../ui-kit/LabShell";
 import { labs, plannedLabs } from "../labs/registry";
+import { Arena } from "../arena/Arena";
 import { destinations } from "./nav";
 
 export function App() {
@@ -36,6 +37,8 @@ export function App() {
             </aside>
             <LabShell key={lab.id} lab={lab} />
           </div>
+        ) : current.id === "challenges" ? (
+          <Arena onOpenLab={(id) => { if (labs.some((l) => l.id === id)) setLabId(id); setDest("lab"); }} />
         ) : (
           <div className="placeholder">
             <h2>{current.title}</h2>
