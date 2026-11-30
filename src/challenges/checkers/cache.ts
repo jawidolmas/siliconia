@@ -1,0 +1,82 @@
+import type { SimEvent } from "../../engine/types";
+import { cacheEngine, DEFAULT_CONFIG, parseAccesses, type CacheConfig, type Policy } from "../../labs/cache/cacheEngine";
+import type { Checker } from "../types";
+import { isRecord, parseValue, traceLines } from "./util";
+
+const MAX_STEPS = 2000;
+const PARAMS = ["size", "block", "ways", "policy"] as const;
+type Param = (typeof PARAMS)[number];
+const POLICIES: readonly Policy[] = ["lru", "fifo", "random"];
+const pow2 = (n: number) => Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
+
+export interface ConfigureCacheInput {
+  /** Access list in the lab's trace format, for example "R 0x0000\nR 0x0080". */
+  trace: string;
+  /** Parameters the learner may choose. Everything else comes from `fixed`. */
+  free: Param[];
+  fixed?: Partial<Omit<CacheConfig, "source">>;
+  /** Cache size budget in bytes. Stops "just make it huge". */
+  maxSize: number;
+  goal: { minHits?: number; maxAmat?: number };
+}
+export interface ConfigureCacheSubmission { size?: number; block?: number; ways?: number; policy?: Policy }
+
+export const configureCache: Checker<ConfigureCacheInput, ConfigureCacheSubmission> = {
+  type: "configure-cache",
+  allowsHidden: true,
+  parseSubmission(raw) {
+    if (!isRecord(raw)) throw new Error('Submit an object like {"size": 128, "ways": 2}.');
+    const out: ConfigureCacheSubmission = {};
+    for (const k of Object.keys(raw)) if (!(PARAMS as readonly string[]).includes(k)) throw new Error(`Unknown setting "${k}". Settings: ${PARAMS.join(", ")}.`);
+    for (const k of ["size", "block", "ways"] as const) {
+      if (raw[k] === undefined) continue;
+      const v = parseValue(raw[k], k);
+      if (v < 0) throw new Error(`${k} cannot be negative.`);
+      out[k] = v;
+    }
+    if (raw.policy !== undefined) {
+      if (typeof raw.policy !== "string" || !(POLICIES as readonly string[]).includes(raw.policy)) throw new Error(`policy must be one of: ${POLICIES.join(", ")}.`);
+      out.policy = raw.policy as Policy;
+    }
+    return out;
+  },
+  validateCase(i) {
+    const errs: string[] = [];
+    try { if (parseAccesses(i.trace).length === 0) errs.push("trace is empty."); } catch (e) { errs.push(e instanceof Error ? e.message : String(e)); }
+    if (i.free.length === 0) errs.push("free is empty.");
+    if (i.free.some((p) => !(PARAMS as readonly string[]).includes(p))) errs.push("free has an unknown setting.");
+    if (!pow2(i.maxSize)) errs.push("maxSize must be a power of two.");
+    if (i.goal.minHits === undefined && i.goal.maxAmat === undefined) errs.push("goal needs minHits or maxAmat.");
+    return errs;
+  },
+  check(i, sub) {
+    const used = Object.keys(sub) as Param[];
+    const locked = used.find((k) => !i.free.includes(k));
+    if (locked) throw new Error(`"${locked}" is fixed in this challenge. You may set: ${i.free.join(", ")}.`);
+    const cfg: CacheConfig = { ...DEFAULT_CONFIG, ...i.fixed, ...sub, source: i.trace };
+    if (cfg.size > i.maxSize) throw new Error(`Size ${cfg.size} B is over the ${i.maxSize} B budget.`);
+
+    let state = cacheEngine.init(cfg);
+    const events: SimEvent[] = [];
+    for (let n = 0; n < MAX_STEPS; n++) {
+      const r = cacheEngine.step(state);
+      state = r.state;
+      events.push(...r.events);
+      if (r.halted) break;
+    }
+    if (state.error) throw new Error(state.error);
+
+    const total = state.hits + state.misses;
+    const amat = total ? cfg.hitTime + (state.misses / total) * cfg.missPenalty : 0;
+    const needs: string[] = [];
+    let ok = true;
+    if (i.goal.minHits !== undefined) { needs.push(`at least ${i.goal.minHits} hits`); if (state.hits < i.goal.minHits) ok = false; }
+    if (i.goal.maxAmat !== undefined) { needs.push(`AMAT at most ${i.goal.maxAmat}`); if (amat > i.goal.maxAmat + 1e-9) ok = false; }
+    return {
+      passed: ok,
+      expected: `${needs.join(" and ")}, size up to ${i.maxSize} B`,
+      actual: `${state.hits} hits, ${state.misses} misses, AMAT ${amat.toFixed(2)} (${cfg.size} B, ${cfg.ways === 0 ? "fully associative" : cfg.ways + "-way"}, block ${cfg.block}, ${cfg.policy})`,
+      trace: traceLines(events),
+    };
+  },
+};
