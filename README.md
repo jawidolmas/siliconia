@@ -1,4 +1,4 @@
-# HW Lab
+# Siliconia Lab
 
 Interactive hardware engineering platform. See `docs/ENGINE_CONTRACT.md`.
 
@@ -18,7 +18,8 @@ Layout
 
 Labs: `cpu` (RV32I single-cycle, assembler, fault injection), `ram` (SRAM/DRAM), `cache` (policies, miss classification) and `counter` (engine test).
 
-Status: Phase 1 (proof of concept). All three demos built. Pending: reference programs, cache cross-check, tester session.
+Status: Phase 1 (proof of concept). All three demos built. 10 RV32I reference programs and cache cross-check pass. Pending: tester session (`docs/PHASE1_TEST_PLAN.md`).
 
 Deferred
+- Web Workers for simulation. Engines run on the main thread; revisit when a lab needs it (pipeline, RTL).
 - CI (GitHub Actions: typecheck, test, build). Skipped for now; solo dev, no testers yet. Revisit before Phase 2 challenge runner.
