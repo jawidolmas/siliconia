@@ -9,7 +9,7 @@ export interface Destination {
 export const destinations: Destination[] = [
   { id: "lab", title: "Interactive Lab", blurb: "Explore and simulate hardware", phase: "Phase 1", live: true },
   { id: "academy", title: "Academy", blurb: "Structured learning paths", phase: "Phase 2", live: false },
-  { id: "challenges", title: "Challenge Arena", blurb: "Solve engineering problems", phase: "Phase 2", live: false },
+  { id: "challenges", title: "Challenge Arena", blurb: "Solve engineering problems", phase: "Phase 2", live: true },
   { id: "projects", title: "Projects", blurb: "Build real hardware systems", phase: "Phase 5", live: false },
   { id: "interview", title: "Interview Studio", blurb: "Architecture and RTL interviews", phase: "Phase 4", live: false },
   { id: "mastery", title: "Mastery", blurb: "Progress, revision and skills", phase: "Phase 3", live: false },
