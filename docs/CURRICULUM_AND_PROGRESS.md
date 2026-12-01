@@ -1,0 +1,112 @@
+# Curriculum, mastery and accounts
+
+## Lessons (10)
+
+Each lesson has the same shape: a short idea, a prediction before any reveal, a lab experiment, then challenges. Prediction comes first so the learner commits to an answer before seeing it.
+
+| # | Lesson | Challenge numbers (see CHALLENGE_CATALOG.md) | Lab |
+|---|---|---|---|
+| 1 | Binary and two's complement | 2, 3 | CPU |
+| 2 | The ALU and registers | 1, 4, 5 | CPU |
+| 3 | Loads and stores | 6, 7 | CPU |
+| 4 | Control flow | 8, 9 | CPU |
+| 5 | The single-cycle datapath | 10, 11, 12 | CPU |
+| 6 | Debugging the datapath | 13, 14, 15, 16 | CPU |
+| 7 | Memory hierarchy and locality | 18, 23 | Cache |
+| 8 | Cache mapping | 17, 24 | Cache |
+| 9 | Associativity, replacement and misses | 20, 21, 25 | Cache |
+| 10 | Cache performance and design | 19, 22 | Cache |
+
+Every one of the 25 challenges appears exactly once. Lessons 9 and 10 are the first to cut if the phase overruns.
+
+Build order: lessons 1, 2, 7 and 8 first. They cover the shortest path to the cache entry challenges that the exit test uses.
+
+## Lesson file format
+
+A lesson is a TypeScript object, validated at build time like a challenge.
+
+```
+Lesson { id, title, concepts[], steps: Step[] }
+Step = Explain { text }                      // two paragraphs at most
+     | Predict { challengeId }               // a predict challenge, shown before the lab
+     | Experiment { lab, preset, task }      // opens the lab with a ready configuration
+     | Challenge { challengeId }
+```
+
+`validateLesson` checks: every challengeId exists, every concept appears in the graph, every lesson ends with a Challenge step, no Explain step is longer than 120 words. Lesson text is checked against a textbook before release. Cite the page in a comment next to each claim.
+
+## Concept graph
+
+Arrows point from a prerequisite to the concept that needs it.
+
+| Concept | Needs |
+|---|---|
+| binary-representation | none |
+| twos-complement | binary-representation |
+| registers | binary-representation |
+| alu | twos-complement, registers |
+| memory-access | alu, registers |
+| branches | alu, registers |
+| control-signals | memory-access, branches |
+| debugging | control-signals |
+| locality | memory-access |
+| cache-mapping | locality, binary-representation |
+| associativity | cache-mapping |
+| replacement | associativity |
+| miss-types | associativity |
+| write-policy | cache-mapping |
+| amat | miss-types, locality |
+
+`validateGraph` rejects cycles and unknown concepts. Every concept tag used by a challenge must exist here. The catalog tags today (`registers`, `alu`, `branches`, `control-signals`, `debugging`, `cache-mapping`, `associativity`) all do.
+
+## Mastery
+
+Mastery is earned only by answers the simulator checked.
+
+- A concept is **mastered** when the learner has passed at least 2 different challenges tagged with it. If the concept has both a predict challenge and another type, at least one must be a predict.
+- A pass on the first attempt counts as strong. Three or more attempts, or a pass after the solution was shown, counts as weak. Weak passes count, but the concept is marked for review.
+- Reading a lesson or watching an animation never counts.
+- The dashboard recommends the next concept whose prerequisites are mastered. It never hard-locks. A learner can open any challenge.
+
+## Saving progress (step 7, before accounts)
+
+Replace the in-memory state in `Arena.tsx` with a store interface:
+
+```
+interface ProgressStore {
+  load(): Promise<ProgressData>
+  saveAttempt(a: Attempt): Promise<void>
+  saveExperiment(e: Experiment): Promise<void>
+  listExperiments(): Promise<Experiment[]>
+}
+```
+
+Two implementations: `LocalStore` (browser storage, works with no account) and `SupabaseStore` (step 10). The UI only talks to the interface. On first sign-in, local data is merged into the account: keep the earliest pass time, sum attempts, never delete.
+
+## Data model for accounts (step 10)
+
+Supabase with Postgres. Row-level security on every table: a row is readable and writable only when `user_id = auth.uid()`.
+
+| Table | Columns | Notes |
+|---|---|---|
+| attempts | id, user_id, challenge_id, submission (json), passed, public_passed, hidden_passed, hints_used, created_at | One row per submit. Never updated. |
+| experiments | id, user_id, lab, name, config (json), created_at, updated_at | Config is the lab's own config object, so a reload reproduces the run. |
+| events | id, user_id, name, props (json), created_at | The instrumentation events from the plan. |
+
+Progress and mastery are computed from `attempts`, not stored. This keeps one source of truth and lets the mastery rule change without migrations.
+
+Sign-in: email magic link first. Add Google later if students ask. No names, no profile photos, no friend lists.
+
+Safety: validate `submission` size (4 KB limit) in a database check. Rate limit inserts. Never run code from a submission: all submissions are data parsed by a checker.
+
+Account deletion: one button that deletes all rows for the user. Write and test this before launch.
+
+## Saved experiments
+
+A saved experiment is a lab config plus a name. Loading it opens the lab with that config. This works because every lab already takes its whole state from a config object and an event log, so no extra state is needed. Limit: 20 per user.
+
+## Open questions for you
+
+1. Do you want email sign-in in Phase 2, or only local progress until Phase 3? Dropping sign-in saves about 6 days.
+2. Should lessons be written first in English only? Recommended: yes.
+3. Who can review lesson content against a textbook? A course instructor or a senior student would be ideal.
