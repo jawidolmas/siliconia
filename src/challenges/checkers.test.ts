@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG } from "./catalog";
-import { CHECKERS, observeFault, type ConfigureCacheInput, type FindBugInput, type PredictInput } from "./checkers";
+import { CHECKERS, observeFault, type ConfigureCacheInput, type FindBugInput, type PredictCacheInput, type PredictInput } from "./checkers";
 import { evaluate, validateCatalog, validateChallenge, type Challenge } from "./index";
 
 const mk = <I>(type: string, lab: "cpu" | "cache", cases: Challenge<I>["cases"], reference: unknown): Challenge =>
@@ -11,16 +11,35 @@ describe("starter catalog", () => {
   it("has no authoring errors and every reference solution passes", () => {
     expect(validateCatalog(CATALOG, CHECKERS)).toEqual([]);
   });
-  it("uses all three types", () => {
-    expect(new Set(CATALOG.map((c) => c.type))).toEqual(new Set(["predict-cpu", "find-bug-cpu", "configure-cache"]));
+  it("uses all four types", () => {
+    expect(new Set(CATALOG.map((c) => c.type))).toEqual(new Set(["predict-cpu", "find-bug-cpu", "configure-cache", "predict-cache"]));
+  });
+  it("has unique ids and only known concepts per challenge", () => {
+    expect(new Set(CATALOG.map((c) => c.id)).size).toBe(CATALOG.length);
+    expect(CATALOG.every((c) => c.concepts.length > 0)).toBe(true);
   });
   it("rejects a wrong answer for each starter challenge", () => {
     const wrong: Record<string, unknown> = {
       "predict-sum-loop": { regs: { "1": 9, "2": 0 } },
       "find-bug-which-signal": { fault: "regwrite-stuck-low" },
       "cache-fit-two-blocks": { size: 128, ways: 1 },
+      "predict-twos-complement": { regs: { "2": -2147483648, "3": 0, "5": -5 } },
+      "predict-signed-vs-unsigned": { regs: { "3": 1, "4": 1, "5": 0, "6": 1 } },
+      "predict-shifts": { regs: { "2": -4, "3": -1, "4": -32, "6": 160 } },
+      "predict-x0": { regs: { "0": 7, "2": 5, "3": 0 } },
+      "predict-memory-roundtrip": { regs: { "3": 42, "4": 7, "5": 49 }, mem: { "0": 42, "1": 7 } },
+      "predict-array-fill": { regs: { "1": 16, "2": 9 }, mem: { "0": 1, "1": 3, "2": 5, "3": 8 } },
+      "predict-branch-count": { regs: { "1": 3, "2": -2 } },
+      "predict-jal-link": { regs: { "1": 4, "2": 99, "3": 12, "4": 0, "5": 1 } },
+      "predict-faulty-cpu": { regs: { "1": 5, "2": 0, "3": 0 }, mem: { "0": 0 } },
+      "cache-predict-hits": { counts: { hits: 3, misses: 5 } },
+      "cache-address-split": { splits: { "1": { tag: 0xd1, index: 0, offset: 7 }, "3": { tag: 0x786, index: 0, offset: 9 } } },
+      "cache-classify-misses": { counts: { hits: 1, compulsory: 7, conflict: 2, capacity: 2 } },
     };
-    for (const c of CATALOG) expect(ev(c, wrong[c.id]).passed, c.id).toBe(false);
+    for (const c of CATALOG) {
+      expect(wrong[c.id], `${c.id} needs a wrong answer in this table`).toBeDefined();
+      expect(ev(c, wrong[c.id]).passed, c.id).toBe(false);
+    }
   });
 });
 
@@ -143,6 +162,55 @@ describe("configure-cache", () => {
     const errs = (o: Partial<ConfigureCacheInput>) => validateChallenge(cfg(o), CHECKERS).join("\n");
     expect(errs({ trace: "hello" })).toMatch(/Line 1/);
     expect(errs({ maxSize: 100 })).toMatch(/power of two/);
-    expect(errs({ goal: {} })).toMatch(/needs minHits or maxAmat/);
+    expect(errs({ goal: {} })).toMatch(/needs minHits, maxMisses, maxAmat or maxMemWrites/);
+  });
+});
+
+describe("predict-cache", () => {
+  const trace = "R 0x0000\nR 0x0010\nR 0x0000\nR 0x0040";
+  const pc = (ask: PredictCacheInput["ask"]) =>
+    mk("predict-cache", "cache", [{ id: "a", visibility: "public", label: "A", input: { config: { size: 64, block: 16, ways: 1, policy: "lru" }, trace, ask } }], { counts: {}, splits: {} });
+
+  it("checks counts and never reveals expected values or a trace", () => {
+    const c = pc({ counts: ["hits", "misses"] });
+    expect(ev(c, { counts: { hits: 1, misses: 3 } }).passed).toBe(true);
+    const bad = ev(c, { counts: { hits: 2, misses: 3 } });
+    expect(bad.cases[0].detail).toEqual({ actual: "hits=2, misses=3", note: "Wrong: hits." });
+  });
+  it("checks tag, index and offset per read, taking the numbers from the engine", () => {
+    const c = pc({ splits: [4] }); // 0x40: block 4, 4 sets, index 0, tag 1, offset 0
+    expect(ev(c, { splits: { "4": { tag: 1, index: 0, offset: 0 } } }).passed).toBe(true);
+    expect(ev(c, { splits: { "4": { tag: "0x1", index: "0x0", offset: "0x0" } } }).passed).toBe(true);
+    expect(ev(c, { splits: { "4": { tag: 0, index: 0, offset: 0 } } }).cases[0].detail?.note).toBe("Wrong: tag of access 4.");
+  });
+  it("reports a missing answer and unknown names", () => {
+    expect(ev(pc({ counts: ["hits"] }), { counts: {} }).cases[0].detail?.note).toBe("Missing hits.");
+    expect(ev(pc({ counts: ["hits"] }), { counts: { lucky: 1 } }).error).toMatch(/Unknown count/);
+    expect(ev(pc({ splits: [1] }), { splits: { "1": { colour: 1 } } }).error).toMatch(/Unknown address part/);
+  });
+  it("is rejected at authoring time for a bad trace, an empty ask or a read position out of range", () => {
+    const errs = (ask: PredictCacheInput["ask"]) => validateChallenge(pc(ask), CHECKERS).join("\n");
+    expect(errs({})).toMatch(/ask is empty/);
+    expect(errs({ splits: [9] })).toMatch(/positions must be 1 to 4/);
+  });
+});
+
+describe("configure-cache goals added in wave 1", () => {
+  const trace = Array.from({ length: 4 }, () => "R 0x0000\nR 0x0080").join("\n");
+  const base: ConfigureCacheInput = { trace, free: ["size", "ways"], fixed: { block: 16 }, maxSize: 128, goal: { maxMisses: 2 } };
+  const mkc = (goal: ConfigureCacheInput["goal"], extra: Partial<ConfigureCacheInput> = {}) =>
+    mk("configure-cache", "cache", [
+      { id: "a", visibility: "public", label: "A", input: { ...base, goal, ...extra } },
+      { id: "h", visibility: "hidden", label: "Hidden case 1", input: { ...base, goal, ...extra } },
+    ], { size: 128, ways: 2 });
+  it("maxMisses", () => {
+    expect(ev(mkc({ maxMisses: 2 }), { size: 128, ways: 2 }).passed).toBe(true);
+    expect(ev(mkc({ maxMisses: 2 }), { size: 128, ways: 1 }).passed).toBe(false);
+  });
+  it("maxMemWrites counts write-backs from the engine", () => {
+    const writes = "W 0x0000\nW 0x0080\nW 0x0000\nW 0x0080";
+    const c = mkc({ maxMemWrites: 0 }, { trace: writes, fixed: { block: 16, write: "back" } });
+    expect(ev(c, { size: 128, ways: 2 }).passed).toBe(true);
+    expect(ev(c, { size: 128, ways: 1 }).passed).toBe(false); // conflicts force dirty lines out
   });
 });

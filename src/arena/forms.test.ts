@@ -25,6 +25,18 @@ describe("toSubmission + checkers: what the form sends is understood by the chec
     "predict-sum-loop": { "reg:1": " 10 ", "reg:2": "0x0" },
     "find-bug-which-signal": { fault: "alusrc-stuck-low" },
     "cache-fit-two-blocks": { size: "128", ways: "2" },
+    "predict-twos-complement": { "reg:2": "0x7fffffff", "reg:3": "0", "reg:5": "-5" },
+    "predict-signed-vs-unsigned": { "reg:3": "1", "reg:4": "0", "reg:5": "0", "reg:6": "1" },
+    "predict-shifts": { "reg:2": "-4", "reg:3": "15", "reg:4": "-32", "reg:6": "160" },
+    "predict-x0": { "reg:0": "0", "reg:2": "5", "reg:3": "0" },
+    "predict-memory-roundtrip": { "reg:3": "7", "reg:4": "42", "reg:5": "49", "mem:0": "42", "mem:1": "7" },
+    "predict-array-fill": { "reg:1": "16", "reg:2": "9", "mem:0": "1", "mem:1": "3", "mem:2": "5", "mem:3": "7" },
+    "predict-branch-count": { "reg:1": "4", "reg:2": "-2" },
+    "predict-jal-link": { "reg:1": "4", "reg:2": "0", "reg:3": "12", "reg:4": "0", "reg:5": "1" },
+    "predict-faulty-cpu": { "reg:1": "0", "reg:2": "0", "reg:3": "0", "mem:0": "0" },
+    "cache-predict-hits": { "count:hits": "2", "count:misses": "6" },
+    "cache-address-split": { "split:1:tag": "0xD1", "split:1:index": "1", "split:1:offset": "7", "split:3:tag": "0x786", "split:3:index": "0", "split:3:offset": "9" },
+    "cache-classify-misses": { "count:hits": "1", "count:compulsory": "7", "count:conflict": "3", "count:capacity": "1" },
   };
   for (const c of CATALOG) {
     it(`${c.id}: correct typed answer passes`, () => {
@@ -61,6 +73,17 @@ describe("caseView", () => {
     expect(facts).toMatch(/128 B/);
     expect(facts).toMatch(/size, ways/);
     expect(facts).toMatch(/block size 16 B/);
+  });
+  it("numbers the reads and describes the cache for predict-cache", () => {
+    const c = byId("cache-address-split");
+    const v = caseView(c, c.cases[0])!;
+    expect(v.code).toContain(" 1. R 0x1A37");
+    expect(v.facts[0]).toBe("Cache: 64 B, 2-way, 16 B blocks, LRU. Addresses are 16 bits.");
+  });
+  it("gives one field per asked item for predict-cache", () => {
+    expect(fieldsFor(byId("cache-address-split")).map((f) => f.key)).toEqual([
+      "split:1:tag", "split:1:index", "split:1:offset", "split:3:tag", "split:3:index", "split:3:offset"]);
+    expect(fieldsFor(byId("cache-classify-misses")).map((f) => f.label)).toEqual(["Hits", "Compulsory misses", "Conflict misses", "Capacity misses"]);
   });
   it("never reveals a hidden case", () => {
     for (const c of CATALOG) for (const k of c.cases.filter((x) => x.visibility === "hidden")) expect(caseView(c, k)).toBeNull();
