@@ -1,4 +1,4 @@
-import { FAULT_IDS, type ConfigureCacheInput, type FindBugInput, type PredictInput } from "../challenges/checkers";
+import { FAULT_IDS, type ConfigureCacheInput, type FindBugInput, type PredictCacheInput, type PredictInput } from "../challenges/checkers";
 import type { Case, Challenge, Verdict } from "../challenges";
 
 /** Pure view logic for the Challenge Arena. No React here, so it can be tested without a browser. */
@@ -17,6 +17,7 @@ export const TYPE_LABEL: Record<string, string> = {
   "predict-cpu": "Predict the execution",
   "find-bug-cpu": "Find the bug",
   "configure-cache": "Configure the architecture",
+  "predict-cache": "Predict the cache",
 };
 export const LAB_LABEL: Record<string, string> = { cpu: "CPU", cache: "Cache", ram: "RAM" };
 
@@ -25,6 +26,8 @@ const FAULT_LABEL: Record<string, string> = {
   "regwrite-stuck-low": "regWrite stuck at 0",
   "alusrc-stuck-low": "aluSrc stuck at 0",
 };
+
+const COUNT_LABEL: Record<string, string> = { hits: "Hits", misses: "Misses", compulsory: "Compulsory misses", conflict: "Conflict misses", capacity: "Capacity misses" };
 
 const CACHE_FIELDS: Record<string, Field> = {
   size: { key: "size", label: "Cache size (bytes)", kind: "text", hint: "A power of two, for example 64" },
@@ -44,6 +47,13 @@ export function fieldsFor(c: Challenge): Field[] {
         ...input.ask.regs.map((r): Field => ({ key: `reg:${r}`, label: `x${r}`, kind: "text", hint: "Decimal or 0x hex" })),
         ...(input.ask.mem ?? []).map((w): Field => ({ key: `mem:${w}`, label: `Data memory word ${w}`, kind: "text", hint: "Decimal or 0x hex" })),
       ];
+    }
+    case "predict-cache": {
+      const input = c.cases[0].input as PredictCacheInput;
+      const counts = (input.ask.counts ?? []).map((k): Field => ({ key: `count:${k}`, label: COUNT_LABEL[k], kind: "text", hint: "A whole number" }));
+      const splits = (input.ask.splits ?? []).flatMap((pos) =>
+        (["tag", "index", "offset"] as const).map((part): Field => ({ key: `split:${pos}:${part}`, label: `Read ${pos}: ${part}`, kind: "text", hint: "Decimal or 0x hex" })));
+      return [...counts, ...splits];
     }
     case "find-bug-cpu":
       return [{
@@ -71,6 +81,16 @@ export function toSubmission(c: Challenge, values: Record<string, string>): unkn
         if (k.startsWith("mem:")) mem[k.slice(4)] = val.trim();
       }
       return { regs, mem };
+    }
+    case "predict-cache": {
+      const counts: Record<string, string> = {}, splits: Record<string, Record<string, string>> = {};
+      for (const [k, val] of Object.entries(values)) {
+        if (!val.trim()) continue;
+        const parts = k.split(":");
+        if (parts[0] === "count") counts[parts[1]] = val.trim();
+        if (parts[0] === "split") (splits[parts[1]] ??= {})[parts[2]] = val.trim();
+      }
+      return { counts, splits };
     }
     case "find-bug-cpu":
       return { fault: v("fault") };
@@ -111,10 +131,19 @@ export function caseView(c: Challenge, k: Case): CaseView | null {
       const parts = [list(i.observed.regs, (r) => `x${r}`), list(i.observed.mem ?? {}, (w) => `mem[${w}]`)].filter(Boolean);
       return { codeLabel: "Program", code: i.program, facts: [`Final values on the faulty CPU: ${parts.join(", ")}.`] };
     }
+    case "predict-cache": {
+      const i = k.input as PredictCacheInput;
+      const lines = i.trace.split("\n").filter(Boolean).map((l, n) => `${String(n + 1).padStart(2)}. ${l}`).join("\n");
+      const c = i.config;
+      const shape = [c.size !== undefined ? `${c.size} B` : "", c.ways === undefined ? "" : c.ways === 0 ? "fully associative" : c.ways === 1 ? "direct-mapped" : `${c.ways}-way`, c.block !== undefined ? `${c.block} B blocks` : "", c.policy ? c.policy.toUpperCase() : ""].filter(Boolean).join(", ");
+      return { codeLabel: "Reads, numbered in order", code: lines, facts: [`Cache: ${shape}. Addresses are 16 bits.`] };
+    }
     case "configure-cache": {
       const i = k.input as ConfigureCacheInput;
       const goal = [
         i.goal.minHits !== undefined ? `at least ${i.goal.minHits} hits` : "",
+        i.goal.maxMisses !== undefined ? `at most ${i.goal.maxMisses} misses` : "",
+        i.goal.maxMemWrites !== undefined ? `at most ${i.goal.maxMemWrites} memory writes` : "",
         i.goal.maxAmat !== undefined ? `AMAT at most ${i.goal.maxAmat}` : "",
       ].filter(Boolean).join(" and ");
       const fixed = Object.entries(i.fixed ?? {}).map(([key, val]) => (FIXED_LABEL[key] ?? (() => `${key} ${val}`))(val));
