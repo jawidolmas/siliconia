@@ -17,7 +17,7 @@ export interface ConfigureCacheInput {
   fixed?: Partial<Omit<CacheConfig, "source">>;
   /** Cache size budget in bytes. Stops "just make it huge". */
   maxSize: number;
-  goal: { minHits?: number; maxAmat?: number };
+  goal: { minHits?: number; maxMisses?: number; maxAmat?: number; maxMemWrites?: number };
 }
 export interface ConfigureCacheSubmission { size?: number; block?: number; ways?: number; policy?: Policy }
 
@@ -46,7 +46,7 @@ export const configureCache: Checker<ConfigureCacheInput, ConfigureCacheSubmissi
     if (i.free.length === 0) errs.push("free is empty.");
     if (i.free.some((p) => !(PARAMS as readonly string[]).includes(p))) errs.push("free has an unknown setting.");
     if (!pow2(i.maxSize)) errs.push("maxSize must be a power of two.");
-    if (i.goal.minHits === undefined && i.goal.maxAmat === undefined) errs.push("goal needs minHits or maxAmat.");
+    if (Object.values(i.goal).every((v) => v === undefined)) errs.push("goal needs minHits, maxMisses, maxAmat or maxMemWrites.");
     return errs;
   },
   check(i, sub) {
@@ -71,11 +71,13 @@ export const configureCache: Checker<ConfigureCacheInput, ConfigureCacheSubmissi
     const needs: string[] = [];
     let ok = true;
     if (i.goal.minHits !== undefined) { needs.push(`at least ${i.goal.minHits} hits`); if (state.hits < i.goal.minHits) ok = false; }
+    if (i.goal.maxMisses !== undefined) { needs.push(`at most ${i.goal.maxMisses} misses`); if (state.misses > i.goal.maxMisses) ok = false; }
+    if (i.goal.maxMemWrites !== undefined) { needs.push(`at most ${i.goal.maxMemWrites} memory writes`); if (state.memWrites > i.goal.maxMemWrites) ok = false; }
     if (i.goal.maxAmat !== undefined) { needs.push(`AMAT at most ${i.goal.maxAmat}`); if (amat > i.goal.maxAmat + 1e-9) ok = false; }
     return {
       passed: ok,
       expected: `${needs.join(" and ")}, size up to ${i.maxSize} B`,
-      actual: `${state.hits} hits, ${state.misses} misses, AMAT ${amat.toFixed(2)} (${cfg.size} B, ${cfg.ways === 0 ? "fully associative" : cfg.ways + "-way"}, block ${cfg.block}, ${cfg.policy})`,
+      actual: `${state.hits} hits, ${state.misses} misses, ${state.memWrites} memory writes, AMAT ${amat.toFixed(2)} (${cfg.size} B, ${cfg.ways === 0 ? "fully associative" : cfg.ways + "-way"}, block ${cfg.block}, ${cfg.policy})`,
       trace: traceLines(events),
     };
   },
