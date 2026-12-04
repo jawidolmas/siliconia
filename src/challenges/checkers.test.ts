@@ -22,6 +22,11 @@ describe("starter catalog", () => {
     const wrong: Record<string, unknown> = {
       "predict-sum-loop": { regs: { "1": 9, "2": 0 } },
       "find-bug-which-signal": { fault: "regwrite-stuck-low" },
+      "find-bug-regwrite": { fault: "alusrc-stuck-low" },
+      "find-bug-memwrite": { fault: "memtoreg-stuck-low" },
+      "find-bug-memtoreg": { fault: "memwrite-stuck-low" },
+      "find-bug-branch-inverted": { fault: "none" },
+      "find-bug-alu-op": { fault: "none" },
       "cache-fit-two-blocks": { size: 128, ways: 1 },
       "predict-twos-complement": { regs: { "2": -2147483648, "3": 0, "5": -5 } },
       "predict-signed-vs-unsigned": { regs: { "3": 1, "4": 1, "5": 0, "6": 1 } },
