@@ -57,6 +57,31 @@ describe("cpu engine", () => {
   it("fault: aluSrc stuck low uses rs2 instead of the immediate", () => {
     expect(run("addi x1, x0, 5", "alusrc-stuck-low").regs[1]).toBe(0);
   });
+  it("fault: memWrite stuck low makes sw a no-op", () => {
+    const s = run("li x1, 42\nsw x1, 8(x0)\nlw x2, 8(x0)", "memwrite-stuck-low");
+    expect([s.regs[1], s.regs[2], s.mem[2]]).toEqual([42, 0, 0]);
+  });
+  it("fault: memToReg stuck low makes lw return its own address", () => {
+    const s = run("li x1, 42\nsw x1, 8(x0)\nlw x2, 8(x0)", "memtoreg-stuck-low");
+    expect([s.regs[2], s.mem[2]]).toEqual([8, 42]);
+  });
+  it("fault: inverted branch falls through when it should jump and jumps when it should not", () => {
+    const taken = run("li x1, 3\nli x2, 3\nbeq x1, x2, skip\nli x3, 1\nskip: li x4, 2", "branch-inverted");
+    expect([taken.regs[3], taken.regs[4]]).toEqual([1, 2]);
+    const notTaken = run("li x1, 1\nli x2, 2\nbeq x1, x2, skip\nli x3, 1\nskip: li x4, 2", "branch-inverted");
+    expect([notTaken.regs[3], notTaken.regs[4]]).toEqual([0, 2]);
+  });
+  it("fault: sub acts as add, but add, addi and branches are unaffected", () => {
+    const s = run("li x1, 9\nli x2, 4\nsub x3, x1, x2\nadd x4, x1, x2\nl: addi x2, x2, -1\nbne x2, x0, l", "alu-sub-as-add");
+    expect([s.regs[3], s.regs[4], s.regs[2]]).toEqual([13, 13, 0]);
+  });
+  it("injected faults are reported in the event log", () => {
+    const r = new Runner(cpuEngine, { source: "li x1, 1\nsw x1, 0(x0)", fault: "memwrite-stuck-low" });
+    r.step(); r.step();
+    const log = JSON.stringify(r.getSnapshot().frame.events);
+    expect(log).toMatch(/memWrite is 0, so data memory was NOT updated/);
+    expect(log).toMatch(/Injected fault: memWrite stuck at 0/);
+  });
   it("halts on misaligned data access and on an infinite loop", () => {
     expect(run("lw x1, 2(x0)").error).toBeNull();
     const loop = run("l: j l");
