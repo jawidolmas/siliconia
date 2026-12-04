@@ -21,18 +21,18 @@ Engine status: ready = works today. check = confirm the engine supports it befor
 | 9 | predict-jal-link | P | Values of the link register after `jal` | branches, control-signals | 2 | done |
 | 10 | predict-faulty-cpu | P | Predict registers with `regWrite stuck low` | control-signals, debugging | 2 | done |
 
-## Wave 2: find the bug (step 5)
+## Wave 2: find the bug (step 5, done)
 
-Each needs a fault whose symptom differs from the others. A hidden case must separate any two faults that look the same on the public case.
+Each needs a fault whose symptom differs from the others. A hidden case must separate any two faults that look the same on the public case. `wave2.test.ts` proves that exactly one fault passes every case of each challenge.
 
 | # | id | Type | Idea | Concepts | Lvl | Status |
 |---|---|---|---|---|---|---|
 | 11 | find-bug-which-signal | B | `aluSrc` stuck low, shown by `jal` | control-signals, debugging | 2 | done |
-| 12 | find-bug-regwrite | B | Everything stays 0. Hidden case separates it from `aluSrc` | control-signals, debugging | 2 | ready |
-| 13 | find-bug-memwrite | B | `sw` stores nothing. New fault `memwrite-stuck-low` | control-signals, memory-access | 2 | new fault |
-| 14 | find-bug-memtoreg | B | `lw` returns the address. New fault `memtoreg-stuck-low` | control-signals, memory-access | 3 | new fault |
-| 15 | find-bug-branch-inverted | B | Branch goes the wrong way. New fault `branch-inverted` | branches, debugging | 3 | new fault |
-| 16 | find-bug-alu-op | B | `sub` behaves as `add`. New fault `alu-sub-as-add` | alu, debugging | 3 | new fault |
+| 12 | find-bug-regwrite | B | Everything stays 0. Hidden case separates it from `aluSrc` | control-signals, debugging | 2 | done |
+| 13 | find-bug-memwrite | B | `sw` stores nothing. New fault `memwrite-stuck-low` | control-signals, memory-access | 2 | done |
+| 14 | find-bug-memtoreg | B | `lw` returns the address. New fault `memtoreg-stuck-low` | control-signals, memory-access | 3 | done |
+| 15 | find-bug-branch-inverted | B | Branch goes the wrong way. New fault `branch-inverted` | branches, debugging | 3 | done |
+| 16 | find-bug-alu-op | B | `sub` behaves as `add`. New fault `alu-sub-as-add` | alu, debugging | 3 | done |
 
 ## Wave 3: cache (steps 4 and 6)
 
