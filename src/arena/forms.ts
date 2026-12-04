@@ -41,6 +41,14 @@ const CACHE_FIELDS: Record<string, Field> = {
     key: "policy", label: "Replacement policy", kind: "select",
     options: [{ value: "", label: "Choose a policy" }, { value: "lru", label: "LRU" }, { value: "fifo", label: "FIFO" }, { value: "random", label: "Random" }],
   },
+  write: {
+    key: "write", label: "Write policy", kind: "select",
+    options: [{ value: "", label: "Choose a write policy" }, { value: "back", label: "Write-back" }, { value: "through", label: "Write-through" }],
+  },
+  allocate: {
+    key: "allocate", label: "On a write miss", kind: "select",
+    options: [{ value: "", label: "Choose what happens" }, { value: "write-allocate", label: "Write-allocate (fetch the block)" }, { value: "no-write-allocate", label: "No-write-allocate (write to memory)" }],
+  },
 };
 
 export function fieldsFor(c: Challenge): Field[] {
@@ -66,7 +74,7 @@ export function fieldsFor(c: Challenge): Field[] {
       }];
     case "configure-cache": {
       const free = new Set(c.cases.flatMap((k) => (k.input as ConfigureCacheInput).free));
-      return ["size", "block", "ways", "policy"].filter((k) => free.has(k as never)).map((k) => CACHE_FIELDS[k]);
+      return ["size", "block", "ways", "policy", "write", "allocate"].filter((k) => free.has(k as never)).map((k) => CACHE_FIELDS[k]);
     }
     default:
       return [];
@@ -114,6 +122,8 @@ const list = (vals: Record<string, number>, name: (k: string) => string) =>
 const FIXED_LABEL: Record<string, (v: unknown) => string> = {
   block: (v) => `block size ${v} B`,
   policy: (v) => `replacement ${String(v).toUpperCase()}`,
+  write: (v) => `write-${v}`,
+  allocate: (v) => String(v),
   hitTime: (v) => `hit time ${v} cycle(s)`,
   missPenalty: (v) => `miss penalty ${v} cycles`,
   size: (v) => `size ${v} B`,
