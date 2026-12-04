@@ -2,7 +2,14 @@ import type { BaseState, Engine, InspectorRow, SimEvent } from "../../engine/typ
 import { AsmError, assemble } from "./asm";
 import { decode, type Decoded } from "./isa";
 
-export type FaultId = "none" | "regwrite-stuck-low" | "alusrc-stuck-low";
+export type FaultId =
+  | "none"
+  | "regwrite-stuck-low"
+  | "alusrc-stuck-low"
+  | "memwrite-stuck-low"
+  | "memtoreg-stuck-low"
+  | "branch-inverted"
+  | "alu-sub-as-add";
 export interface CpuConfig { source: string; fault: FaultId }
 
 export interface Control {
@@ -101,6 +108,10 @@ export const cpuEngine: Engine<CpuState, CpuConfig> = {
     const faults: string[] = [];
     if (s.fault === "regwrite-stuck-low" && ctrl.regWrite) { ctrl.regWrite = false; faults.push("regWrite stuck at 0"); }
     if (s.fault === "alusrc-stuck-low" && ctrl.aluSrc) { ctrl.aluSrc = false; faults.push("aluSrc stuck at 0"); }
+    if (s.fault === "memwrite-stuck-low" && ctrl.memWrite) { ctrl.memWrite = false; faults.push("memWrite stuck at 0"); }
+    if (s.fault === "memtoreg-stuck-low" && ctrl.memToReg) { ctrl.memToReg = false; faults.push("memToReg stuck at 0"); }
+    // Branches also carry aluOp "sub", but their decision does not read the ALU result, so the fault only matters for real subtracts.
+    if (s.fault === "alu-sub-as-add" && ctrl.aluOp === "sub" && !ctrl.branch) { ctrl.aluOp = "add"; faults.push("ALU subtract acts as add"); }
 
     ev.push({ cycle, component: "pc, instruction memory", kind: "fetch", detail: `Fetch ${hex(word)} from instruction memory at PC ${hex(s.pc)}` });
     const sig = `regWrite=${+ctrl.regWrite} aluSrc=${+ctrl.aluSrc} memRead=${+ctrl.memRead} memWrite=${+ctrl.memWrite} branch=${+ctrl.branch}`;
@@ -120,6 +131,7 @@ export const cpuEngine: Engine<CpuState, CpuConfig> = {
     let taken = ctrl.jump;
     if (ctrl.branch) {
       taken = d.name === "beq" ? a === rb : d.name === "bne" ? a !== rb : d.name === "blt" ? a < rb : a >= rb;
+      if (s.fault === "branch-inverted") { taken = !taken; faults.push("branch condition inverted"); }
     }
 
     let memAddr: number | null = null;
@@ -136,6 +148,8 @@ export const cpuEngine: Engine<CpuState, CpuConfig> = {
         mem[memAddr >> 2] = rb;
         ev.push({ cycle, component: "data memory", kind: "write", detail: `Write ${rb} to data memory address ${memAddr}` });
       }
+    } else if (d.fmt === "SW") {
+      ev.push({ cycle, component: "data memory", kind: "fault", detail: `memWrite is 0, so data memory was NOT updated${faults.length ? " (injected fault)" : ""}` });
     }
 
     const wbValue = ctrl.jump ? s.pc + 4 : ctrl.memToReg ? memData : aluResult;
