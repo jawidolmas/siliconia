@@ -13,7 +13,9 @@ describe("fieldsFor", () => {
   it("find-bug: a select with every fault", () => {
     const [f] = fieldsFor(byId("find-bug-which-signal"));
     expect(f.kind).toBe("select");
-    expect(f.options!.map((o) => o.value)).toEqual(["", "none", "regwrite-stuck-low", "alusrc-stuck-low"]);
+    expect(f.options!.map((o) => o.value)).toEqual([
+      "", "none", "regwrite-stuck-low", "alusrc-stuck-low", "memwrite-stuck-low", "memtoreg-stuck-low", "branch-inverted", "alu-sub-as-add",
+    ]);
   });
   it("cache: only the settings the learner may choose", () => {
     expect(fieldsFor(byId("cache-fit-two-blocks")).map((f) => f.key)).toEqual(["size", "ways"]);
@@ -24,6 +26,11 @@ describe("toSubmission + checkers: what the form sends is understood by the chec
   const typed: Record<string, Record<string, string>> = {
     "predict-sum-loop": { "reg:1": " 10 ", "reg:2": "0x0" },
     "find-bug-which-signal": { fault: "alusrc-stuck-low" },
+    "find-bug-regwrite": { fault: "regwrite-stuck-low" },
+    "find-bug-memwrite": { fault: "memwrite-stuck-low" },
+    "find-bug-memtoreg": { fault: "memtoreg-stuck-low" },
+    "find-bug-branch-inverted": { fault: "branch-inverted" },
+    "find-bug-alu-op": { fault: "alu-sub-as-add" },
     "cache-fit-two-blocks": { size: "128", ways: "2" },
     "predict-twos-complement": { "reg:2": "0x7fffffff", "reg:3": "0", "reg:5": "-5" },
     "predict-signed-vs-unsigned": { "reg:3": "1", "reg:4": "0", "reg:5": "0", "reg:6": "1" },
