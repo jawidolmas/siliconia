@@ -18,6 +18,10 @@ export function CpuControls({ config, setConfig }: { config: CpuConfig; setConfi
             <option value="none">None</option>
             <option value="regwrite-stuck-low">regWrite stuck at 0</option>
             <option value="alusrc-stuck-low">aluSrc stuck at 0</option>
+            <option value="memwrite-stuck-low">memWrite stuck at 0</option>
+            <option value="memtoreg-stuck-low">memToReg stuck at 0</option>
+            <option value="branch-inverted">Branch condition inverted</option>
+            <option value="alu-sub-as-add">ALU subtract acts as add</option>
           </select>
         </label>
       </div>
