@@ -10,8 +10,11 @@ Roadmap goal: weeks 11 to 20. A student goes from zero to solving a cache-config
 | 2 | Three checkers: predict CPU, find the bug, configure cache | Done |
 | 3 | Challenge Arena screen | Done |
 | v1.0.0 | First release | Done |
+| 4 | Wave 1 content: `predict-cache` checker, goals `maxMisses` and `maxMemWrites`, challenges 2 to 10 and 23 to 25 | Done |
+| 5 | Fault library: 4 new CPU faults, find-the-bug challenges 12 to 16 | Done |
+| 8 | Lesson format and player | Started: lesson contract and types only |
 
-Not yet done from the roadmap: 25 challenges, 8 to 10 lessons, accounts and saved experiments, the prerequisite graph with mastery.
+Not yet done from the roadmap: challenges 18 to 22 (20 of 25 are in the catalog), 8 to 10 lessons, accounts and saved experiments, the prerequisite graph with mastery.
 
 ## Remaining steps, in order
 
@@ -19,8 +22,6 @@ Each step ends with `npm test` green and a deploy. Sizes are rough working days 
 
 | Step | What | Size | Needs |
 |---|---|---|---|
-| 4 | Wave 1 content: new `predict-cache` checker, goal `maxMisses`, challenges 2 to 10 (CPU predict) and 23 to 25 | 5 | none |
-| 5 | Fault library: 3 new CPU faults, then find-the-bug challenges 12 to 16 | 5 | engine change |
 | 6 | Cache configure wave: challenges 18 to 22 | 3 | engine checks, see below |
 | 7 | Progress store: save progress in the browser, resume where you stopped, saved experiments (local) | 4 | none |
 | 8 | Lesson format and player, first 4 lessons | 6 | step 4 content |
