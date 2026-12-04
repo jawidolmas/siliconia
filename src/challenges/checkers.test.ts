@@ -27,6 +27,11 @@ describe("starter catalog", () => {
       "find-bug-memtoreg": { fault: "memwrite-stuck-low" },
       "find-bug-branch-inverted": { fault: "none" },
       "find-bug-alu-op": { fault: "none" },
+      "cache-stride-array": { block: 8 },
+      "cache-minimize-amat": { size: 128, ways: 1 },
+      "cache-kill-conflicts": { ways: 1 },
+      "cache-policy-lru-vs-fifo": { policy: "fifo" },
+      "cache-write-policy": { write: "through", allocate: "write-allocate" },
       "cache-fit-two-blocks": { size: 128, ways: 1 },
       "predict-twos-complement": { regs: { "2": -2147483648, "3": 0, "5": -5 } },
       "predict-signed-vs-unsigned": { regs: { "3": 1, "4": 1, "5": 0, "6": 1 } },
@@ -162,6 +167,14 @@ describe("configure-cache", () => {
     const amat = cfg({ goal: { maxAmat: 26 }, fixed: { block: 16, policy: "lru", hitTime: 1, missPenalty: 100 } });
     expect(ev(amat, { size: 128, ways: 2 }).passed).toBe(true); // 2 misses in 8 reads: 1 + 0.25 * 100 = 26
     expect(ev(amat, { size: 128, ways: 1 }).passed).toBe(false);
+  });
+  it("accepts write policy and write-miss settings and rejects unknown names", () => {
+    const w = cfg({ free: ["write", "allocate"], goal: { maxMemWrites: 0 }, trace: "W 0x0000\nW 0x0000" });
+    expect(ev(w, { write: "back", allocate: "write-allocate" }).passed).toBe(true);
+    expect(ev(w, { write: "through" }).passed).toBe(false);
+    expect(ev(w, { write: "lazy" }).error).toMatch(/write must be one of/);
+    expect(ev(w, { allocate: "maybe" }).error).toMatch(/allocate must be one of/);
+    expect(ev(cfg(), { size: 128, ways: 2, write: "back" }).cases[0].detail?.note).toMatch(/"write" is fixed/);
   });
   it("is rejected at authoring time for a bad trace, a bad budget or no goal", () => {
     const errs = (o: Partial<ConfigureCacheInput>) => validateChallenge(cfg(o), CHECKERS).join("\n");
