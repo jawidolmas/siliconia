@@ -25,6 +25,10 @@ const FAULT_LABEL: Record<string, string> = {
   none: "No fault (healthy CPU)",
   "regwrite-stuck-low": "regWrite stuck at 0",
   "alusrc-stuck-low": "aluSrc stuck at 0",
+  "memwrite-stuck-low": "memWrite stuck at 0",
+  "memtoreg-stuck-low": "memToReg stuck at 0",
+  "branch-inverted": "Branch condition inverted",
+  "alu-sub-as-add": "ALU subtract acts as add",
 };
 
 const COUNT_LABEL: Record<string, string> = { hits: "Hits", misses: "Misses", compulsory: "Compulsory misses", conflict: "Conflict misses", capacity: "Capacity misses" };
