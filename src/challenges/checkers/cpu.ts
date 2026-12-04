@@ -4,7 +4,9 @@ import { cpuEngine, DATA_WORDS, type FaultId } from "../../labs/cpu/engine";
 import type { Checker } from "../types";
 import { isRecord, parseValue, same32, traceLines } from "./util";
 
-export const FAULT_IDS = ["none", "regwrite-stuck-low", "alusrc-stuck-low"] as const satisfies readonly FaultId[];
+export const FAULT_IDS = [
+  "none", "regwrite-stuck-low", "alusrc-stuck-low", "memwrite-stuck-low", "memtoreg-stuck-low", "branch-inverted", "alu-sub-as-add",
+] as const satisfies readonly FaultId[];
 const MAX_CYCLES = 600;
 /** The CPU engine stops a runaway program at this many cycles and reports a normal halt, not an error. */
 const ENGINE_CYCLE_LIMIT = 500;
