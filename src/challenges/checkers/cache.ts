@@ -1,12 +1,14 @@
 import type { SimEvent } from "../../engine/types";
-import { cacheEngine, DEFAULT_CONFIG, parseAccesses, type CacheConfig, type Policy } from "../../labs/cache/cacheEngine";
+import { cacheEngine, DEFAULT_CONFIG, parseAccesses, type Allocate, type CacheConfig, type Policy, type WritePolicy } from "../../labs/cache/cacheEngine";
 import type { Checker } from "../types";
 import { isRecord, parseValue, traceLines } from "./util";
 
 const MAX_STEPS = 2000;
-const PARAMS = ["size", "block", "ways", "policy"] as const;
+const PARAMS = ["size", "block", "ways", "policy", "write", "allocate"] as const;
 type Param = (typeof PARAMS)[number];
 const POLICIES: readonly Policy[] = ["lru", "fifo", "random"];
+const WRITES: readonly WritePolicy[] = ["back", "through"];
+const ALLOCATES: readonly Allocate[] = ["write-allocate", "no-write-allocate"];
 const pow2 = (n: number) => Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
 
 export interface ConfigureCacheInput {
@@ -19,7 +21,7 @@ export interface ConfigureCacheInput {
   maxSize: number;
   goal: { minHits?: number; maxMisses?: number; maxAmat?: number; maxMemWrites?: number };
 }
-export interface ConfigureCacheSubmission { size?: number; block?: number; ways?: number; policy?: Policy }
+export interface ConfigureCacheSubmission { size?: number; block?: number; ways?: number; policy?: Policy; write?: WritePolicy; allocate?: Allocate }
 
 export const configureCache: Checker<ConfigureCacheInput, ConfigureCacheSubmission> = {
   type: "configure-cache",
@@ -37,6 +39,14 @@ export const configureCache: Checker<ConfigureCacheInput, ConfigureCacheSubmissi
     if (raw.policy !== undefined) {
       if (typeof raw.policy !== "string" || !(POLICIES as readonly string[]).includes(raw.policy)) throw new Error(`policy must be one of: ${POLICIES.join(", ")}.`);
       out.policy = raw.policy as Policy;
+    }
+    if (raw.write !== undefined) {
+      if (typeof raw.write !== "string" || !(WRITES as readonly string[]).includes(raw.write)) throw new Error(`write must be one of: ${WRITES.join(", ")}.`);
+      out.write = raw.write as WritePolicy;
+    }
+    if (raw.allocate !== undefined) {
+      if (typeof raw.allocate !== "string" || !(ALLOCATES as readonly string[]).includes(raw.allocate)) throw new Error(`allocate must be one of: ${ALLOCATES.join(", ")}.`);
+      out.allocate = raw.allocate as Allocate;
     }
     return out;
   },
