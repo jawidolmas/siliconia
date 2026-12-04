@@ -19,6 +19,14 @@ describe("fieldsFor", () => {
   });
   it("cache: only the settings the learner may choose", () => {
     expect(fieldsFor(byId("cache-fit-two-blocks")).map((f) => f.key)).toEqual(["size", "ways"]);
+    expect(fieldsFor(byId("cache-stride-array")).map((f) => f.key)).toEqual(["block"]);
+    expect(fieldsFor(byId("cache-write-policy")).map((f) => f.key)).toEqual(["write", "allocate"]);
+  });
+  it("cache: write settings are selects with a placeholder first", () => {
+    const [w, a] = fieldsFor(byId("cache-write-policy"));
+    expect([w.kind, a.kind]).toEqual(["select", "select"]);
+    expect(w.options!.map((o) => o.value)).toEqual(["", "back", "through"]);
+    expect(a.options!.map((o) => o.value)).toEqual(["", "write-allocate", "no-write-allocate"]);
   });
 });
 
@@ -31,6 +39,11 @@ describe("toSubmission + checkers: what the form sends is understood by the chec
     "find-bug-memtoreg": { fault: "memtoreg-stuck-low" },
     "find-bug-branch-inverted": { fault: "branch-inverted" },
     "find-bug-alu-op": { fault: "alu-sub-as-add" },
+    "cache-stride-array": { block: "16" },
+    "cache-minimize-amat": { size: "128", ways: "4" },
+    "cache-kill-conflicts": { ways: "2" },
+    "cache-policy-lru-vs-fifo": { policy: "lru" },
+    "cache-write-policy": { write: "back", allocate: "write-allocate" },
     "cache-fit-two-blocks": { size: "128", ways: "2" },
     "predict-twos-complement": { "reg:2": "0x7fffffff", "reg:3": "0", "reg:5": "-5" },
     "predict-signed-vs-unsigned": { "reg:3": "1", "reg:4": "0", "reg:5": "0", "reg:6": "1" },
