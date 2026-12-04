@@ -34,21 +34,21 @@ Each needs a fault whose symptom differs from the others. A hidden case must sep
 | 15 | find-bug-branch-inverted | B | Branch goes the wrong way. New fault `branch-inverted` | branches, debugging | 3 | done |
 | 16 | find-bug-alu-op | B | `sub` behaves as `add`. New fault `alu-sub-as-add` | alu, debugging | 3 | done |
 
-## Wave 3: cache (steps 4 and 6)
+## Wave 3: cache (steps 4 and 6, done)
 
 | # | id | Type | Idea | Concepts | Lvl | Status |
 |---|---|---|---|---|---|---|
 | 17 | cache-fit-two-blocks | C | Pick ways under a size budget | cache-mapping, associativity | 2 | done |
-| 18 | cache-stride-array | C | Pick block size for a stride trace | locality, cache-mapping | 2 | ready |
-| 19 | cache-minimize-amat | C | Meet an AMAT goal under a budget | amat, associativity | 3 | ready |
-| 20 | cache-kill-conflicts | C | Fixed size, remove all conflict misses. New goal `maxMisses` | miss-types, associativity | 2 | ready (goal added in step 4) |
-| 21 | cache-policy-lru-vs-fifo | C | Choose the policy that wins on a trace | replacement | 3 | ready |
-| 22 | cache-write-policy | C | Minimize memory writes. New goal `maxMemWrites` | write-policy | 3 | ready (goal added in step 4) |
+| 18 | cache-stride-array | C | Pick block size for a stride trace | locality, cache-mapping | 2 | done |
+| 19 | cache-minimize-amat | C | Meet an AMAT goal under a budget | amat, associativity | 3 | done |
+| 20 | cache-kill-conflicts | C | Fixed size, remove all conflict misses. New goal `maxMisses` | miss-types, associativity | 2 | done |
+| 21 | cache-policy-lru-vs-fifo | C | Choose the policy that wins on a trace | replacement | 3 | done |
+| 22 | cache-write-policy | C | Minimize memory writes by choosing write policy and write-miss handling. Goal `maxMemWrites`; settings `write` and `allocate` made choosable in step 6 | write-policy | 3 | done |
 | 23 | cache-predict-hits | PC | Predict hits and misses, direct-mapped | cache-mapping | 1 | done |
 | 24 | cache-address-split | PC | Predict tag, index and offset of addresses | cache-mapping, binary-representation | 1 | done |
 | 25 | cache-classify-misses | PC | Predict compulsory, conflict and capacity counts | miss-types | 3 | done |
 
-Totals: 10 P, 6 B, 6 C, 3 PC. Cache challenges 17, 23 and 24 are the easy entry for the exit test.
+Totals: 10 P, 6 B, 6 C, 3 PC. All 25 are now in the catalog. Cache challenges 17, 23 and 24 are the easy entry for the exit test.
 
 ## What the `predict-cache` checker does (built in step 4)
 
