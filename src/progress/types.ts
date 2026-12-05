@@ -4,6 +4,8 @@
  * (step 10) will implement the same interface. Progress and mastery are computed from `attempts`, never stored.
  */
 
+import type { LessonProgress } from "../lessons/types";
+
 export const STORAGE_KEY = "siliconia.progress.v1";
 export const MAX_EXPERIMENTS = 20;
 export const MAX_EXPERIMENT_NAME = 60;
@@ -12,6 +14,7 @@ export const MAX_SUBMISSION_CHARS = 4096;
 export const MAX_ATTEMPTS = 2000;
 export const MAX_EVENTS = 500;
 export const MAX_DRAFT_CHARS = 200;
+export const MAX_PREDICTIONS = 50;
 
 /** One submit that the checker understood. Never edited after it is saved. Mirrors the future `attempts` table. */
 export interface Attempt {
@@ -43,7 +46,7 @@ export type ExperimentInput = Pick<Experiment, "id" | "lab" | "name" | "config">
 export type EventProps = Record<string, string | number | boolean>;
 /**
  * Privacy-safe instrumentation. Names in use: session_start, challenge_opened, hint_used, challenge_passed,
- * experiment_saved. No raw time on site is tracked.
+ * experiment_saved, lesson_opened. No raw time on site is tracked.
  */
 export interface AppEvent { name: string; at: number; props?: EventProps }
 
@@ -56,11 +59,13 @@ export interface ProgressData {
   drafts: Record<string, Record<string, string>>;
   /** The challenge the learner opened last, for "continue where you stopped". */
   lastChallengeId: string | null;
+  /** Per-lesson state: opened, and which predictions were revealed. Passing is computed from attempts, not stored here. */
+  lessons: Record<string, LessonProgress>;
   experiments: Experiment[];
   events: AppEvent[];
 }
 
-export const emptyData = (): ProgressData => ({ version: 1, attempts: [], hints: {}, drafts: {}, lastChallengeId: null, experiments: [], events: [] });
+export const emptyData = (): ProgressData => ({ version: 1, attempts: [], hints: {}, drafts: {}, lastChallengeId: null, lessons: {}, experiments: [], events: [] });
 
 export interface ProgressStore {
   /** False when the browser refused to save (for example private mode). Progress then lasts until the page closes. */
@@ -70,6 +75,8 @@ export interface ProgressStore {
   saveHints(challengeId: string, revealed: number): Promise<void>;
   saveDraft(challengeId: string, values: Record<string, string>): Promise<void>;
   setLastChallenge(challengeId: string | null): Promise<void>;
+  /** Merge lesson state. Opening and revealing only ever add: a saved prediction never becomes hidden again. */
+  saveLesson(lessonId: string, p: LessonProgress): Promise<void>;
   /** Insert or update by id. Rejects with a readable Error when the name is empty, the config is too large or the limit is reached. */
   saveExperiment(e: ExperimentInput): Promise<void>;
   deleteExperiment(id: string): Promise<void>;
