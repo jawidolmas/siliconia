@@ -71,6 +71,25 @@ describe("LocalStore: attempts, hints, drafts, resume", () => {
   });
 });
 
+describe("LocalStore: lessons", () => {
+  it("saves opened and revealed predictions, and merging only adds", async () => {
+    const { store } = make();
+    await store.saveLesson("l1", { opened: true, predictionsRevealed: [2] });
+    await store.saveLesson("l1", { opened: false, predictionsRevealed: [0, 2] });
+    expect((await store.load()).lessons.l1).toEqual({ opened: true, predictionsRevealed: [0, 2] });
+  });
+  it("a revealed prediction implies the lesson was opened, and bad indexes are dropped", async () => {
+    const { store } = make();
+    await store.saveLesson("l2", { opened: false, predictionsRevealed: [1, -3, 1.5, 1] });
+    expect((await store.load()).lessons.l2).toEqual({ opened: true, predictionsRevealed: [1] });
+  });
+  it("reads data saved before lessons existed, and cleans damaged lesson entries", () => {
+    expect(parseData({ version: 1 }).lessons).toEqual({});
+    const d = parseData({ version: 1, lessons: { a: { opened: true, predictionsRevealed: [3, "x", 0] }, b: 5, c: { predictionsRevealed: "no" } } });
+    expect(d.lessons).toEqual({ a: { opened: true, predictionsRevealed: [0, 3] }, c: { opened: false, predictionsRevealed: [] } });
+  });
+});
+
 describe("LocalStore: experiments", () => {
   const exp = (id: string, name = "Run", lab = "cpu") => ({ id, lab, name, config: { source: "li x1, 1", fault: "none" } });
   it("saves, updates by id (keeping createdAt) and lists newest first", async () => {
