@@ -68,20 +68,31 @@ Mastery is earned only by answers the simulator checked.
 - Reading a lesson or watching an animation never counts.
 - The dashboard recommends the next concept whose prerequisites are mastered. It never hard-locks. A learner can open any challenge.
 
-## Saving progress (step 7, before accounts)
+## Saving progress (step 7, done)
 
-Replace the in-memory state in `Arena.tsx` with a store interface:
+The screens never touch browser storage. They talk to a `ProgressStore` (`src/progress/types.ts`):
 
 ```
 interface ProgressStore {
+  persistent?: boolean
   load(): Promise<ProgressData>
-  saveAttempt(a: Attempt): Promise<void>
-  saveExperiment(e: Experiment): Promise<void>
+  saveAttempt(a: AttemptInput): Promise<void>        // the store stamps the time
+  saveHints(challengeId, revealed): Promise<void>
+  saveDraft(challengeId, values): Promise<void>      // half-typed answers
+  setLastChallenge(challengeId | null): Promise<void> // "continue where you stopped"
+  saveExperiment(e): Promise<void>                    // upsert by id, 20 at most
+  deleteExperiment(id): Promise<void>
   listExperiments(): Promise<Experiment[]>
+  recordEvent(name, props?): Promise<void>            // privacy-safe instrumentation
+  clear(): Promise<void>
 }
 ```
 
-Two implementations: `LocalStore` (browser storage, works with no account) and `SupabaseStore` (step 10). The UI only talks to the interface. On first sign-in, local data is merged into the account: keep the earliest pass time, sum attempts, never delete.
+Progress is computed from the saved attempts (`progressFor`), never stored on its own. `LocalStore` keeps everything in the browser under one key, reads storage fresh on every operation so two tabs do not overwrite each other, throws away anything damaged or from another version, and falls back to memory (with `persistent = false`) when the browser refuses to save. Saved experiment configs are checked against the lab's default config before loading (`sanitizeConfig`).
+
+Events recorded locally: `session_start`, `challenge_opened`, `hint_used`, `challenge_passed`, `experiment_saved`. `summarize()` turns them and the attempts into the activation numbers (challenges opened and passed, time to first pass, visits, latest visit length). The Arena shows them under "Session summary". Nothing leaves the browser.
+
+Step 10 adds `SupabaseStore` behind the same interface. On first sign-in, local data is merged into the account: keep the earliest pass time, sum attempts, never delete.
 
 ## Data model for accounts (step 10)
 
