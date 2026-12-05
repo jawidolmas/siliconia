@@ -1,5 +1,6 @@
+import type { LessonProgress } from "../lessons/types";
 import {
-  emptyData, MAX_ATTEMPTS, MAX_CONFIG_CHARS, MAX_DRAFT_CHARS, MAX_EVENTS, MAX_EXPERIMENT_NAME, MAX_EXPERIMENTS, MAX_SUBMISSION_CHARS, STORAGE_KEY,
+  emptyData, MAX_ATTEMPTS, MAX_CONFIG_CHARS, MAX_DRAFT_CHARS, MAX_EVENTS, MAX_EXPERIMENT_NAME, MAX_EXPERIMENTS, MAX_PREDICTIONS, MAX_SUBMISSION_CHARS, STORAGE_KEY,
   type Attempt, type AttemptInput, type EventProps, type Experiment, type ExperimentInput, type ProgressData, type ProgressStore,
 } from "./types";
 
@@ -49,6 +50,13 @@ function parseExperiment(r: unknown): Experiment | null {
   return { id: r.id, lab: r.lab, name: r.name.slice(0, MAX_EXPERIMENT_NAME), config: r.config ?? null, createdAt: num(r.createdAt), updatedAt: num(r.updatedAt) };
 }
 
+function parseLesson(r: unknown): LessonProgress | null {
+  if (!isRecord(r)) return null;
+  const list = Array.isArray(r.predictionsRevealed) ? r.predictionsRevealed : [];
+  const revealed = [...new Set(list.filter((n): n is number => Number.isInteger(n) && n >= 0))].sort((a, b) => a - b).slice(0, MAX_PREDICTIONS);
+  return { opened: r.opened === true || revealed.length > 0, predictionsRevealed: revealed };
+}
+
 function parseEvent(r: unknown) {
   if (!isRecord(r) || typeof r.name !== "string" || !r.name) return null;
   const props: EventProps = {};
@@ -67,11 +75,14 @@ export function parseData(raw: unknown): ProgressData {
     if (!isRecord(vals)) continue;
     drafts[id] = Object.fromEntries(Object.entries(vals).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, (v as string).slice(0, MAX_DRAFT_CHARS)]));
   }
+  const lessons: Record<string, LessonProgress> = {};
+  if (isRecord(raw.lessons)) for (const [id, v] of Object.entries(raw.lessons)) { const p = parseLesson(v); if (p) lessons[id] = p; }
   return {
     version: 1,
     attempts: list(raw.attempts, parseAttempt).slice(-MAX_ATTEMPTS),
     hints, drafts,
     lastChallengeId: typeof raw.lastChallengeId === "string" ? raw.lastChallengeId : null,
+    lessons,
     experiments: list(raw.experiments, parseExperiment).slice(0, MAX_EXPERIMENTS),
     events: list(raw.events, parseEvent).slice(-MAX_EVENTS),
   };
@@ -146,6 +157,14 @@ export class LocalStore implements ProgressStore {
     return this.update((d) => { d.lastChallengeId = challengeId; });
   }
 
+  saveLesson(lessonId: string, p: LessonProgress) {
+    return this.update((d) => {
+      const before = d.lessons[lessonId] ?? { opened: false, predictionsRevealed: [] };
+      const merged = new Set([...before.predictionsRevealed, ...p.predictionsRevealed.filter((n) => Number.isInteger(n) && n >= 0)]);
+      d.lessons[lessonId] = { opened: before.opened || p.opened || merged.size > 0, predictionsRevealed: [...merged].sort((a, b) => a - b).slice(0, MAX_PREDICTIONS) };
+    });
+  }
+
   saveExperiment(e: ExperimentInput) {
     const name = e.name.trim().slice(0, MAX_EXPERIMENT_NAME);
     if (!name) return Promise.reject(new Error("Give the experiment a name."));
@@ -179,4 +198,4 @@ export class LocalStore implements ProgressStore {
     try { this.storage?.removeItem(STORAGE_KEY); } catch { /* nothing to remove */ }
     return Promise.resolve();
   }
-}
+} 
