@@ -4,12 +4,15 @@ import { useRunner } from "../engine/useRunner";
 import type { LabDefinition } from "../labs/registry";
 import { ControlBar } from "./ControlBar";
 import { FidelityBadge } from "./FidelityBadge";
+import { ExperimentsPanel } from "./ExperimentsPanel";
 import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function LabShell({ lab }: { lab: LabDefinition<any, any> }) {
   const [config, setConfig] = useState(lab.defaultConfig);
+  // Bumped when a saved experiment is loaded, so the controls remount and show the loaded values.
+  const [loads, setLoads] = useState(0);
   const runner = useMemo(() => new Runner(lab.engine, lab.defaultConfig), [lab]);
   useEffect(() => { setConfig(lab.defaultConfig); }, [lab]);
   useEffect(() => { runner.setConfig(config); }, [runner, config]);
@@ -26,7 +29,8 @@ export function LabShell({ lab }: { lab: LabDefinition<any, any> }) {
         </div>
         <FidelityBadge fidelity={lab.engine.fidelity} />
       </header>
-      {Controls && <Controls config={config} setConfig={setConfig} />}
+      {Controls && <Controls key={loads} config={config} setConfig={setConfig} />}
+      <ExperimentsPanel labId={lab.id} labTitle={lab.title} defaults={lab.defaultConfig} config={config} onLoad={(c) => { setConfig(c); setLoads((n) => n + 1); }} />
       <ControlBar runner={runner} />
       <div className="lab-grid">
         <section className="canvas" aria-label="Visual canvas">
