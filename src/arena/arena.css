@@ -50,3 +50,10 @@ details summary { cursor: pointer; margin-top: 6px; color: var(--trace); font-si
 .hints button { display: inline-flex; gap: 6px; align-items: center; }
 .solution .empty { display: flex; gap: 8px; align-items: center; margin: 0; }
 @media (max-width: 900px) { .kv { grid-template-columns: 1fr; gap: 0; } }
+
+.resume { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; padding: 12px 14px; border-radius: 6px; border-color: var(--trace); }
+.resume strong { font-size: 16px; }
+.notice { margin: 0; padding: 8px 12px; border: 1px solid var(--signal); border-radius: 6px; background: var(--panel); font-size: 14px; }
+.arena-foot { display: flex; justify-content: space-between; gap: 16px; align-items: start; border-top: 1px solid var(--rule); padding-top: 12px; }
+.arena-foot details { flex: 1; }
+.arena-foot .kv { margin-top: 8px; max-width: 420px; }
