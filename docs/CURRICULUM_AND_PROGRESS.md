@@ -21,19 +21,21 @@ Every one of the 25 challenges appears exactly once. Lessons 9 and 10 are the fi
 
 Build order: lessons 1, 2, 7 and 8 first. They cover the shortest path to the cache entry challenges that the exit test uses.
 
-## Lesson file format
+## Lesson file format (step 8, done)
 
-A lesson is a TypeScript object, validated at build time like a challenge.
+A lesson is a TypeScript object in `src/lessons/catalog.ts`, validated like a challenge. The full rules are in `LESSON_CONTRACT.md`.
 
 ```
-Lesson { id, title, concepts[], steps: Step[] }
-Step = Explain { text }                      // two paragraphs at most
-     | Predict { challengeId }               // a predict challenge, shown before the lab
-     | Experiment { lab, preset, task }      // opens the lab with a ready configuration
-     | Challenge { challengeId }
+Lesson { id, title, summary, concepts[], requires[], minutes, blocks: Block[], challenges[] }
+Block = text { body }                      // at most 120 words, plain text
+      | code { body, caption? }            // shown, never run
+      | predict { question, answer }       // answer hidden until the learner asks
+      | lab { lab, task }                  // sends the learner to a lab
 ```
 
-`validateLesson` checks: every challengeId exists, every concept appears in the graph, every lesson ends with a Challenge step, no Explain step is longer than 120 words. Lesson text is checked against a textbook before release. Cite the page in a comment next to each claim.
+`validateLessons` checks: every challenge id exists and closes only one lesson, every concept is covered by a closing challenge, every lesson has a predict block and no lab block before it, prerequisites exist and have no cycle, text is plain and short. The lessons test also runs every number a lesson states through the real engines. Lesson text is still checked against a textbook before release (step 11): the file names the chapters to use, and the page goes next to each claim when it is checked.
+
+Built so far: lessons 1, 2, 7 and 8. Lesson 7 has no prerequisite yet. When lesson 3 (loads and stores) exists, it becomes a prerequisite of lesson 7, following the concept graph below.
 
 ## Concept graph
 
