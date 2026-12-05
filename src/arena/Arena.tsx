@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CATALOG } from "../challenges/catalog";
 import { CHECKERS } from "../challenges/checkers";
 import { evaluate, revealHint, type Challenge, type Verdict } from "../challenges";
-import { attemptFrom, defaultStore, progressFor, summarize, type ProgressStore } from "../progress";
+import { attemptFrom, defaultStore, progressFor, summarize, type ProgressData, type ProgressStore } from "../progress";
 import { useProgressData } from "../progress/useProgressData";
 import { LAB_LABEL, statusOf, STATUS_LABEL, toSubmission, TYPE_LABEL } from "./forms";
 import { CheckIcon } from "./icons";
@@ -11,10 +11,18 @@ import "./arena.css";
 
 const minutes = (ms: number | null) => (ms === null ? "not yet" : ms < 60_000 ? "under a minute" : `${Math.round(ms / 60_000)} min`);
 
+/** What to save when a challenge is opened: remember it for "continue", and note whether it is the first visit. */
+function openOps(store: ProgressStore, data: ProgressData, c: Challenge): Promise<void>[] {
+  const p = progressFor(data, c);
+  const first = p.attempts === 0 && p.hintsRevealed === 0 && !data.events.some((e) => e.name === "challenge_opened" && e.props?.challengeId === c.id);
+  return [store.setLastChallenge(c.id), store.recordEvent("challenge_opened", { challengeId: c.id, first })];
+}
+
 /** Progress, hints and half-typed answers are saved through the store, so a reload picks up where the learner stopped. */
-export function Arena({ onOpenLab, store = defaultStore }: { onOpenLab: (lab: string) => void; store?: ProgressStore }) {
+export function Arena({ onOpenLab, store = defaultStore, initialOpenId = null }: { onOpenLab: (lab: string) => void; store?: ProgressStore; /** Open this challenge straight away, for example from a lesson. */ initialOpenId?: string | null }) {
   const { data, refresh } = useProgressData(store);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId && CATALOG.some((c) => c.id === initialOpenId) ? initialOpenId : null);
+  const announced = useRef(false);
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
   const [verdicts, setVerdicts] = useState<Record<string, Verdict>>({});
   const [draftsLoaded, setDraftsLoaded] = useState(false);
@@ -24,15 +32,22 @@ export function Arena({ onOpenLab, store = defaultStore }: { onOpenLab: (lab: st
     if (data && !draftsLoaded) { setDrafts(data.drafts); setDraftsLoaded(true); }
   }, [data, draftsLoaded]);
 
+  // A challenge opened from outside (a lesson) is saved as "last opened" once the saved progress has loaded.
+  useEffect(() => {
+    if (!data || !initialOpenId || announced.current) return;
+    announced.current = true;
+    const c = CATALOG.find((x) => x.id === initialOpenId);
+    if (c) void Promise.all(openOps(store, data, c)).then(refresh);
+  }, [data, initialOpenId, store, refresh]);
+
   if (!data) return <div className="arena-page"><p className="lede">Loading your progress…</p></div>;
 
   const progressOf = (c: Challenge) => progressFor(data, c);
   const saved = async (...ops: Promise<void>[]) => { await Promise.all(ops); await refresh(); };
 
   const openChallenge = (c: Challenge) => {
-    const first = progressOf(c).attempts === 0 && progressOf(c).hintsRevealed === 0 && !data.events.some((e) => e.name === "challenge_opened" && e.props?.challengeId === c.id);
     setOpenId(c.id);
-    void saved(store.setLastChallenge(c.id), store.recordEvent("challenge_opened", { challengeId: c.id, first }));
+    void saved(...openOps(store, data, c));
   };
 
   const open = CATALOG.find((c) => c.id === openId);
