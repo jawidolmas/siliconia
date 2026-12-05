@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LabShell } from "../ui-kit/LabShell";
 import { labs, plannedLabs } from "../labs/registry";
 import { Arena } from "../arena/Arena";
+import { defaultStore } from "../progress";
 import { destinations } from "./nav";
 
 export function App() {
+  useEffect(() => { void defaultStore.recordEvent("session_start"); }, []);
   const [dest, setDest] = useState("lab");
   const [labId, setLabId] = useState(labs[0].id);
   const current = destinations.find((d) => d.id === dest)!;
