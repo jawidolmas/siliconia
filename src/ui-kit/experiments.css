@@ -1,0 +1,10 @@
+.experiments { padding: 10px 14px; }
+.experiments summary { margin: 0; font-weight: 600; font-size: 14px; color: var(--ink); }
+.experiments .save-row { display: flex; gap: 8px; align-items: center; margin: 10px 0 6px; flex-wrap: wrap; }
+.experiments input[type=text] { flex: 1; min-width: 180px; max-width: 320px; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); color: var(--ink); }
+.experiments .hint { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.experiments .message { margin: 0 0 8px; font-size: 13px; color: var(--fault); }
+.experiments ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.experiments li { display: flex; gap: 8px; align-items: center; border-top: 1px dotted var(--rule); padding-top: 6px; }
+.experiments li .name { flex: 1; overflow-wrap: anywhere; }
+.experiments li small { color: var(--muted); }
