@@ -59,16 +59,22 @@ Arrows point from a prerequisite to the concept that needs it.
 | write-policy | cache-mapping |
 | amat | miss-types, locality |
 
-`validateGraph` rejects cycles and unknown concepts. Every concept tag used by a challenge must exist here. The catalog tags today (`registers`, `alu`, `branches`, `control-signals`, `debugging`, `cache-mapping`, `associativity`) all do.
+The graph lives in `src/concepts/graph.ts`. `validateGraph` rejects cycles, duplicate ids and unknown prerequisites. Every concept tag used by a challenge or a lesson must exist here, and every concept must have at least one challenge, or it could never be mastered. The test suite runs it against the real catalog.
 
-## Mastery
+## Mastery (step 9, done)
 
-Mastery is earned only by answers the simulator checked.
+Mastery is earned only by answers the simulator checked. It is computed from the saved attempts (`src/concepts/mastery.ts`), never stored.
 
 - A concept is **mastered** when the learner has passed at least 2 different challenges tagged with it. If the concept has both a predict challenge and another type, at least one must be a predict.
-- A pass on the first attempt counts as strong. Three or more attempts, or a pass after the solution was shown, counts as weak. Weak passes count, but the concept is marked for review.
-- Reading a lesson or watching an animation never counts.
-- The dashboard recommends the next concept whose prerequisites are mastered. It never hard-locks. A learner can open any challenge.
+- **Thin concepts.** A concept with only one challenge is mastered by passing it. Today these are `locality`, `replacement`, `write-policy` and `amat`. A test lists them, so writing a second challenge for one of them is a deliberate change.
+- **Pass quality**, from the number of checked attempts up to the first pass: 1 is strong, 2 is ok, 3 or more is weak. The solution only unlocks after two attempts and all hints, so every pass made after seeing the solution is weak too.
+- Weak passes count, but the concept is marked for review. The passes that count are the strongest ones that satisfy the rules, so a weak pass does not mark a concept that two strong passes already mastered.
+- Reading a lesson, revealing a prediction or watching an animation never counts.
+
+The Academy screen shows a dashboard ("Your path"):
+- **Suggested next concept**: not mastered, every prerequisite mastered. Concepts already under way come first, then new ones, in graph order. The button opens the lesson that teaches it if it is unopened, otherwise the next challenge not yet passed, preferring a predict challenge while the rule above still needs one.
+- **Worth another look**: concepts with a counted weak pass, each with a "Practise again" button for that challenge.
+- **All concepts**: state, passes against passes needed, and which prerequisites are still open. It never hard-locks: every button works for every concept.
 
 ## Saving progress (step 7, done)
 
