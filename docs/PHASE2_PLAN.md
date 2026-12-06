@@ -15,8 +15,9 @@ Roadmap goal: weeks 11 to 20. A student goes from zero to solving a cache-config
 | 6 | Cache configure wave: challenges 18 to 22, `write` and `allocate` choosable in configure-cache | Done |
 | 7 | Progress store: save and resume in the browser, saved lab experiments, local instrumentation | Done |
 | 8 | Lesson format and player, first 4 lessons (1, 2, 7, 8), Academy screen | Done |
+| 9 | Concept graph, mastery rules, dashboard on the Academy screen | Done |
 
-Not yet done from the roadmap: 6 more lessons, accounts and saved experiments, the prerequisite graph with mastery.
+Not yet done from the roadmap: 6 more lessons and accounts.
 
 ## Remaining steps, in order
 
@@ -24,7 +25,6 @@ Each step ends with `npm test` green and a deploy. Sizes are rough working days 
 
 | Step | What | Size | Needs |
 |---|---|---|---|
-| 9 | Concept graph, mastery, dashboard on the Academy screen | 4 | steps 4 to 8 |
 | 10 | Accounts: Supabase sign-in, sync progress and experiments | 6 | step 7 |
 | 11 | Remaining 6 lessons and content review against a textbook or reference simulator | 8 | all content |
 | 12 | Exit test with 5 students, fixes | 5 | all |
