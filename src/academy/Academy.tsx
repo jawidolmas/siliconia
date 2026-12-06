@@ -2,9 +2,11 @@ import { useState } from "react";
 import { CATALOG } from "../challenges/catalog";
 import { LAB_LABEL } from "../arena/forms";
 import { CheckIcon } from "../arena/icons";
+import { CONCEPTS, computeMastery, nextAction, type PathAction } from "../concepts";
 import { challengesPassed, lessonStatus, LESSONS, newLessonProgress, nextLessons, revealPrediction, type Lesson, type LessonStatus } from "../lessons";
 import { defaultStore, progressFor, type ProgressStore } from "../progress";
 import { useProgressData } from "../progress/useProgressData";
+import { Dashboard } from "./Dashboard";
 import { LessonPage } from "./LessonPage";
 import "../arena/arena.css";
 import "./academy.css";
@@ -45,6 +47,13 @@ export function Academy({ onOpenLab, onOpenChallenge, store = defaultStore }: Pr
     setOpenId(l.id);
     void saved(store.saveLesson(l.id, { opened: true, predictionsRevealed: [] }), store.recordEvent("lesson_opened", { lessonId: l.id, first }));
   };
+  const mastery = computeMastery(CONCEPTS, CATALOG, data);
+  const ctx = { passed, lessonOpened: (id: string) => data.lessons[id]?.opened === true };
+  const follow = (a: PathAction) => {
+    if (a.kind === "challenge") return onOpenChallenge(a.challengeId);
+    const l = LESSONS.find((x) => x.id === a.lessonId);
+    if (l) openLessonPage(l);
+  };
   const suggested = nextLessons(LESSONS, statusOf)[0]?.id;
   const done = LESSONS.filter((l) => statusOf(l) === "done").length;
 
@@ -57,6 +66,7 @@ export function Academy({ onOpenLab, onOpenChallenge, store = defaultStore }: Pr
         </div>
         <span className="badge">{done} of {LESSONS.length} lessons done</span>
       </header>
+      <Dashboard concepts={CONCEPTS} mastery={mastery} actionFor={(m) => nextAction(m, CATALOG, LESSONS, ctx)} onAction={follow} onPractise={onOpenChallenge} />
       <ul className="arena-list">
         {LESSONS.map((l) => {
           const st = statusOf(l);
@@ -80,4 +90,3 @@ export function Academy({ onOpenLab, onOpenChallenge, store = defaultStore }: Pr
     </div>
   );
 }
-
