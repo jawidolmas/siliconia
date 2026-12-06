@@ -1,11 +1,12 @@
 import type { Lesson } from "./types";
 
 /**
- * Lessons 1, 2, 7 and 8 of the ten in docs/CURRICULUM_AND_PROGRESS.md: the shortest path to the cache entry challenges.
+ * The ten lessons of docs/CURRICULUM_AND_PROGRESS.md, in curriculum order.
  * Every number in a lesson is checked against the simulators in lessons.test.ts.
  * Review before release (step 11): compare each claim with Patterson and Hennessy, Computer Organization and Design,
- * RISC-V Edition. Chapter 2 covers signed and unsigned numbers and the arithmetic instructions. Chapter 5 covers
- * locality, the basics of caches and associativity. Add the page next to each claim when it is checked.
+ * RISC-V Edition. Chapter 2 covers signed and unsigned numbers and the arithmetic instructions. Chapter 4 covers the
+ * single-cycle datapath and its control signals. Chapter 5 covers locality, the basics of caches, associativity,
+ * replacement, the three kinds of miss, AMAT and write policies. The claim list is in docs/CONTENT_REVIEW.md.
  */
 
 const binaryTwosComplement: Lesson = {
@@ -127,7 +128,7 @@ const memoryHierarchyLocality: Lesson = {
   title: "Memory hierarchy and locality",
   summary: "Why a small, fast cache works, and how block size uses the neighbours of an address.",
   concepts: ["locality", "cache-mapping"],
-  requires: [],
+  requires: ["loads-and-stores"],
   minutes: 12,
   blocks: [
     {
@@ -205,4 +206,319 @@ const cacheMapping: Lesson = {
   challenges: ["cache-address-split", "cache-fit-two-blocks"],
 };
 
-export const LESSONS: Lesson[] = [binaryTwosComplement, aluAndRegisters, memoryHierarchyLocality, cacheMapping];
+const loadsAndStores: Lesson = {
+  id: "loads-and-stores",
+  title: "Loads and stores",
+  summary: "How a program moves words between registers and data memory, and how an address is made.",
+  concepts: ["memory-access"],
+  requires: ["alu-and-registers"],
+  minutes: 12,
+  blocks: [
+    {
+      kind: "text",
+      body: "Registers hold only 32 values. Everything else lives in data memory, which is much bigger. lw copies a word from memory into a register. sw copies a register into memory.\n\nMemory is addressed in bytes, and a word is 4 bytes. So word 0 is at address 0, word 1 is at address 4, word 2 is at address 8, and word n is at address 4n.",
+    },
+    {
+      kind: "text",
+      body: "The address of a load or a store is a register plus a constant offset. lw x3, 8(x1) reads the word at address x1 + 8. The ALU does that addition.\n\nWith x0 as the base register the address is just the constant, so sw x1, 4(x0) stores into word 1. A store changes memory and no register. A load changes a register and no memory.",
+    },
+    {
+      kind: "code",
+      body: "li x1, 11\nli x2, 30\nsw x1, 8(x0)\nsw x2, 12(x0)\nlw x3, 12(x0)\nlw x4, 8(x0)",
+    },
+    {
+      kind: "predict",
+      question: "After this program, what do x3 and x4 hold, and what do memory words 2 and 3 hold?",
+      answer: "x3 is 30 and x4 is 11. The stores went to addresses 8 and 12, which are words 2 and 3, so word 2 holds 11 and word 3 holds 30. The loads read them back in the opposite order.",
+    },
+    {
+      kind: "text",
+      body: "To walk through an array, keep a pointer in a register and add 4 to it after every access. The pointer is the base address, and a branch tests when it reaches the end.\n\nThe same register can be both the address and the value. That makes the memory easy to predict: each word ends up holding its own address.",
+    },
+    {
+      kind: "code",
+      body: "li x1, 0\nli x2, 12\nloop: sw x1, 0(x1)\naddi x1, x1, 4\nbne x1, x2, loop",
+    },
+    {
+      kind: "predict",
+      question: "How many times does the loop run? What do x1 and memory words 0, 1 and 2 hold at the end?",
+      answer: "Three times, with x1 equal to 0, 4 and 8. At the end x1 is 12, which stops the loop. Word 0 holds 0, word 1 holds 4 and word 2 holds 8: each word holds its own address.",
+    },
+    {
+      kind: "predict",
+      question: "x1 holds 8, and word 2 of memory holds 77. What does lw x5, 0(x1) put in x5?",
+      answer: "77. The address is x1 + 0 = 8, and address 8 is word 2. The base register does not have to be x0. Any register can point into memory.",
+    },
+    {
+      kind: "lab",
+      lab: "cpu",
+      task: "Type the first program into the CPU lab and step through it. Watch data memory change on each sw, and compare x3 and x4 with your prediction.",
+    },
+  ],
+  challenges: ["predict-memory-roundtrip", "predict-array-fill"],
+};
+
+const controlFlow: Lesson = {
+  id: "control-flow",
+  title: "Control flow",
+  summary: "How branches and jumps change the program counter to make loops and decisions.",
+  concepts: ["branches"],
+  requires: ["alu-and-registers"],
+  minutes: 12,
+  blocks: [
+    {
+      kind: "text",
+      body: "The PC register holds the address of the next instruction. Each instruction is 4 bytes, so normally the PC just moves from 0 to 4 to 8. A branch or a jump puts a different address in the PC instead.\n\nThis is how a program repeats a loop or skips an instruction.",
+    },
+    {
+      kind: "text",
+      body: "beq, bne, blt and bge compare two registers. If the condition is true, the PC jumps to the label. If not, the program falls through to the next instruction. blt and bge compare signed numbers.\n\nThere is no branch on zero. A program compares with x0, which always holds 0. You write labels, and the assembler turns them into distances.",
+    },
+    {
+      kind: "code",
+      body: "li x1, 1\nli x2, 20\nli x3, 0\nloop: add x1, x1, x1\naddi x3, x3, 1\nblt x1, x2, loop",
+    },
+    {
+      kind: "predict",
+      question: "How many times does the loop body run, and what do x1 and x3 hold at the end?",
+      answer: "5 times. x1 doubles on every pass: 2, 4, 8, 16, 32. The branch is taken while x1 is less than 20, so it is taken after 16 but not after 32. x1 is 32 and x3 is 5.",
+    },
+    {
+      kind: "text",
+      body: "A jump always goes. jal rd, label writes the address of the next instruction into rd, then jumps to the label. That saved address is a return address, so code can come back later.\n\nIf you do not need it, use x0 as rd, because writes to x0 are thrown away. The assembler writes j label for that.",
+    },
+    {
+      kind: "code",
+      body: "li x1, 7\nli x2, 7\nbeq x1, x2, same\nli x3, 1\nj end\nsame: li x3, 2\nend: addi x4, x3, 10",
+    },
+    {
+      kind: "predict",
+      question: "Which li instructions run, and what do x3 and x4 hold at the end?",
+      answer: "x1 equals x2, so beq jumps to same. The first li x3 and the j are skipped. x3 is 2 and x4 is 12. If the branch were not taken, the j would skip the second li instead.",
+    },
+    {
+      kind: "code",
+      body: "li x1, 1\njal x5, far\nli x2, 5\nfar: li x3, 6",
+    },
+    {
+      kind: "predict",
+      question: "The jal is the second instruction, at address 4. What do x5, x2 and x3 hold at the end?",
+      answer: "x5 is 8, the address of the instruction after the jal. x2 stays 0, because the jump skips its li. x3 is 6.",
+    },
+    {
+      kind: "lab",
+      lab: "cpu",
+      task: "Type the if and else program into the CPU lab. Step through it and watch the PC jump over the instructions that are skipped.",
+    },
+  ],
+  challenges: ["predict-branch-count", "predict-jal-link"],
+};
+
+const singleCycleDatapath: Lesson = {
+  id: "single-cycle-datapath",
+  title: "The single-cycle datapath",
+  summary: "How control signals steer one instruction through fetch, register read, ALU, memory and write-back.",
+  concepts: ["control-signals"],
+  requires: ["loads-and-stores", "control-flow"],
+  minutes: 15,
+  blocks: [
+    {
+      kind: "text",
+      body: "A single-cycle CPU finishes each instruction in one clock cycle. The PC fetches the instruction, the registers are read, the ALU computes, data memory is read or written, and the result is written back to a register. Only one instruction is in flight at a time.",
+    },
+    {
+      kind: "text",
+      body: "The datapath is the set of wires and units that carry values. The control unit carries no values. It reads the instruction and sets control signals that steer the datapath.\n\nregWrite lets a result be written to a register. aluSrc picks the second ALU input: a register when 0, the immediate when 1. memRead and memWrite read and write data memory. memToReg picks what is written back: the ALU result when 0, the memory output when 1. branch and jump let the PC change. aluOp picks the ALU operation.",
+    },
+    {
+      kind: "code",
+      body: "          regWrite aluSrc memRead memWrite memToReg branch jump aluOp\nadd       1        0      0       0        0        0      0    add\nlw        1        1      1       0        1        0      0    add\nsw        0        1      0       1        0        0      0    add\nbeq       0        0      0       0        0        1      0    sub\njal       1        0      0       0        0        0      1    none",
+      caption: "The control signals this lab's control unit sets for five instructions. The ALU computes the address for lw and sw.",
+    },
+    {
+      kind: "predict",
+      question: "For lw x2, 4(x1), which of regWrite, aluSrc, memWrite and memToReg are 1? What does the ALU compute?",
+      answer: "regWrite, aluSrc and memToReg are 1, and memWrite is 0. The ALU adds x1 and the offset 4 to make the address. The memory output goes back to x2 because memToReg is 1.",
+    },
+    {
+      kind: "predict",
+      question: "sw writes no register. Which of regWrite and memWrite is 1 for sw, and which is 1 for lw?",
+      answer: "memWrite is 1 for sw and regWrite is 0. For lw it is the other way round: regWrite is 1 and memWrite is 0. One instruction writes memory, the other writes a register.",
+    },
+    {
+      kind: "text",
+      body: "When one signal is wrong, the symptom shows exactly what that signal steers. A register that never changes points at regWrite. A wrong second ALU input points at aluSrc.\n\nSo you can find a broken signal by asking two questions: what should this program have changed, and what did it change?",
+    },
+    {
+      kind: "lab",
+      lab: "cpu",
+      task: "Type an lw, an sw and a beq into the CPU lab and step through them. Read which control signals are on for each instruction and compare them with the table.",
+    },
+  ],
+  challenges: ["predict-faulty-cpu", "find-bug-which-signal", "find-bug-regwrite"],
+};
+
+const debuggingDatapath: Lesson = {
+  id: "debugging-the-datapath",
+  title: "Debugging the datapath",
+  summary: "How to turn a wrong result into the one control fault that explains it.",
+  concepts: ["debugging"],
+  requires: ["single-cycle-datapath"],
+  minutes: 15,
+  blocks: [
+    {
+      kind: "text",
+      body: "Debugging a CPU is detective work. You have a program, the result a healthy CPU would give, and the result you actually got. Find the first register or memory word that is wrong. Then ask which control signal or unit could produce exactly that error.",
+    },
+    {
+      kind: "text",
+      body: "Do not decide from one run. Different faults can leave the same picture on one program. The way out is to find a second program on which the suspects behave differently, run it, and keep only the fault that still matches.",
+    },
+    {
+      kind: "text",
+      body: "Faults come in two kinds. A signal stuck at 0 removes one action completely. A wrong decision or a wrong operation leaves the actions in place but changes what they do, such as a branch that goes the opposite way.",
+    },
+    {
+      kind: "code",
+      body: "li x1, 4\nli x2, 6\nadd x3, x1, x2",
+      caption: "Run on a faulty CPU, x1, x2 and x3 all end at 0.",
+    },
+    {
+      kind: "predict",
+      question: "Two faults give that picture: regWrite stuck at 0 and aluSrc stuck at 0. Why does aluSrc stuck at 0 also leave x1 at 0?",
+      answer: "li x1, 4 is addi x1, x0, 4, which needs the immediate as the second ALU input. With aluSrc stuck at 0 the ALU reads a register instead, and that register holds 0, so the result is 0. Both faults leave every register at 0 on this program.",
+    },
+    {
+      kind: "code",
+      body: "jal x6, 8\nli x7, 1\nli x8, 2",
+      caption: "A second program for telling the two suspects apart.",
+    },
+    {
+      kind: "predict",
+      question: "What do x6, x7 and x8 hold under each of the two faults? Which register tells them apart?",
+      answer: "With aluSrc stuck at 0, jal still writes its return address, so x6 is 4, while x7 and x8 stay 0. With regWrite stuck at 0 nothing is written, so x6 is 0 as well. Only x6 differs, and that tells the faults apart.",
+    },
+    {
+      kind: "text",
+      body: "In the lab you can inject a fault and run any program. Use this to test your suspects. Pick one, run the program, compare the registers with the ones you were given, and cross out the faults that do not match.\n\nThe challenges work the same way. Your answer is also run on programs you cannot see.",
+    },
+    {
+      kind: "lab",
+      lab: "cpu",
+      task: "Run both programs on a healthy CPU, then with each of the two faults injected. Compare x6, x7 and x8 in every run.",
+    },
+  ],
+  challenges: ["find-bug-memwrite", "find-bug-memtoreg", "find-bug-branch-inverted", "find-bug-alu-op"],
+};
+
+const associativityReplacementMisses: Lesson = {
+  id: "associativity-replacement-misses",
+  title: "Associativity, replacement and misses",
+  summary: "Why a cache misses, which misses more ways can remove, and how a replacement policy chooses its victim.",
+  concepts: ["associativity", "replacement", "miss-types"],
+  requires: ["cache-mapping"],
+  minutes: 15,
+  blocks: [
+    {
+      kind: "text",
+      body: "Every miss has one of three causes. A compulsory miss is the first read of a block: it was never in the cache. A capacity miss happens when the cache is too small: even a fully associative cache of the same size would have missed.\n\nA conflict miss happens when a fully associative cache of the same size would have hit. The mapping caused the miss, not the size.",
+    },
+    {
+      kind: "code",
+      body: "cache: 64 bytes, 16-byte blocks, 2-way (2 sets), LRU\n\nR 0x0000\nR 0x0020\nR 0x0040\nR 0x0000",
+      caption: "The blocks at 0x00, 0x20 and 0x40 all map to set 0. The 2-way set holds only two of them.",
+    },
+    {
+      kind: "predict",
+      question: "How many of these four reads hit? How many misses are compulsory, conflict and capacity?",
+      answer: "No read hits. The first three misses are compulsory, because each block is new. The last read of 0x00 was evicted from the set by 0x40, but a fully associative cache with 4 lines would still hold all three blocks. So it is a conflict miss: 0 hits, 3 compulsory, 1 conflict, 0 capacity.",
+    },
+    {
+      kind: "text",
+      body: "More ways remove conflict misses, because blocks that share a set get more places to live. Fully associative has a single set, so it has no conflict misses at all.\n\nMore ways do not remove compulsory or capacity misses. Only bigger blocks or a bigger cache help with those, and each has a cost.",
+    },
+    {
+      kind: "predict",
+      question: "The same four reads run on a fully associative cache of the same 64 bytes. How many hit?",
+      answer: "One hit, the last read of 0x00. The cache has 4 lines, so the three blocks all stay, and the conflict miss becomes a hit. The three compulsory misses remain.",
+    },
+    {
+      kind: "text",
+      body: "When a set is full and a new block arrives, a replacement policy picks the victim. LRU evicts the line used longest ago. FIFO evicts the line that arrived first, even if it was used a moment ago. Random picks any line.\n\nLRU notices reuse and FIFO does not. That is the only difference between them.",
+    },
+    {
+      kind: "code",
+      body: "cache: 32 bytes, 16-byte blocks, fully associative (2 lines)\n\nR 0x0000   (block A)\nR 0x0010   (block B)\nR 0x0000   (block A)\nR 0x0020   (block C)\nR 0x0000   (block A)",
+    },
+    {
+      kind: "predict",
+      question: "How many of the five reads hit with LRU, and how many with FIFO?",
+      answer: "LRU gets 2 hits and FIFO gets 1. With LRU, the second read of A makes B the oldest, so C evicts B, and A hits again. With FIFO, A is still the first to arrive, so C evicts A, and the last read of A misses.",
+    },
+    {
+      kind: "lab",
+      lab: "cache",
+      task: "Enter the five reads with a 32 B capacity, 16 B blocks and a fully associative cache. Switch between LRU and FIFO and watch which block each policy evicts.",
+    },
+  ],
+  challenges: ["cache-kill-conflicts", "cache-policy-lru-vs-fifo", "cache-classify-misses"],
+};
+
+const cachePerformance: Lesson = {
+  id: "cache-performance",
+  title: "Cache performance and design",
+  summary: "How to turn hits and misses into an average access time, and what write policies do to memory traffic.",
+  concepts: ["amat", "write-policy"],
+  requires: ["associativity-replacement-misses"],
+  minutes: 15,
+  blocks: [
+    {
+      kind: "text",
+      body: "Hits and misses become one number with the average memory access time, AMAT. AMAT = hit time + miss rate x miss penalty.\n\nEvery access pays the hit time. The miss rate is the fraction of accesses that also pay the miss penalty. The times are assumptions you choose for a design. This lab does not measure a real chip.",
+    },
+    {
+      kind: "predict",
+      question: "The hit time is 2 cycles and the miss penalty is 50 cycles. A trace of 5 reads has 1 miss. What is the AMAT?",
+      answer: "12 cycles. The miss rate is 1 in 5, which is 0.2, and 0.2 x 50 = 10. Add the hit time of 2 to get 12.",
+    },
+    {
+      kind: "text",
+      body: "A change can lower the miss rate and still make the design worse, if it also raises the hit time by too much. More ways can remove misses but take more work per lookup. You have to put both numbers into the formula to see which design wins.",
+    },
+    {
+      kind: "predict",
+      question: "Design A has a miss rate of 5% and a hit time of 1 cycle. Design B has a miss rate of 2% and a hit time of 2 cycles. The miss penalty is 100 cycles. Which has the lower AMAT?",
+      answer: "B. A gives 1 + 0.05 x 100 = 6 cycles. B gives 2 + 0.02 x 100 = 4 cycles. The slower hit is paid back by the smaller miss rate, because the miss penalty is so large.",
+    },
+    {
+      kind: "text",
+      body: "Writes need a policy too. Write-through sends every write to memory as well as the cache: simple, but it makes a lot of memory traffic. Write-back updates only the cache and marks the line dirty. Memory is written only when a dirty line is evicted.\n\nA second choice is what to do when a write misses. Write-allocate loads the block into the cache first. No-write-allocate sends the write straight to memory and leaves the cache alone.",
+    },
+    {
+      kind: "code",
+      body: "cache: 64 bytes, direct-mapped, 16-byte blocks\n\nW 0x0000\nW 0x0004\nW 0x0008\nW 0x000C\nR 0x0040",
+      caption: "0x00 and 0x40 map to the same line, so the read evicts the block that was written.",
+    },
+    {
+      kind: "predict",
+      question: "How many writes reach memory with write-through plus write-allocate, and how many with write-back plus write-allocate?",
+      answer: "Write-through sends all 4 writes: 4. Write-back sends none while the line is in the cache. The read of 0x40 then evicts the dirty line, and that one write-back is the only memory write: 1.",
+    },
+    {
+      kind: "predict",
+      question: "How many writes reach memory with write-back plus no-write-allocate?",
+      answer: "4. Without allocation, no write ever puts the block in the cache, so all four writes miss and go straight to memory. The read at the end then evicts nothing dirty.",
+    },
+    {
+      kind: "lab",
+      lab: "cache",
+      task: "Enter the five accesses with a 64 B direct-mapped cache and 16 B blocks. Try each write policy with each write-miss choice and read the writes to memory. Then change the hit time and miss penalty and watch the AMAT.",
+    },
+  ],
+  challenges: ["cache-minimize-amat", "cache-write-policy"],
+};
+
+export const LESSONS: Lesson[] = [
+  binaryTwosComplement, aluAndRegisters, loadsAndStores, controlFlow, singleCycleDatapath,
+  debuggingDatapath, memoryHierarchyLocality, cacheMapping, associativityReplacementMisses, cachePerformance,
+];
