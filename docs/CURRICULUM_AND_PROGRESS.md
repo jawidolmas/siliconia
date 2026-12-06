@@ -19,7 +19,7 @@ Each lesson has the same shape: a short idea, a prediction before any reveal, a 
 
 Every one of the 25 challenges appears exactly once. Lessons 9 and 10 are the first to cut if the phase overruns.
 
-Build order: lessons 1, 2, 7 and 8 first. They cover the shortest path to the cache entry challenges that the exit test uses.
+Build order: lessons 1, 2, 7 and 8 first. They cover the shortest path to the cache entry challenges that the exit test uses. Lessons 3, 4, 5, 6, 9 and 10 followed in step 11.
 
 ## Lesson file format (step 8, done)
 
@@ -35,7 +35,7 @@ Block = text { body }                      // at most 120 words, plain text
 
 `validateLessons` checks: every challenge id exists and closes only one lesson, every concept is covered by a closing challenge, every lesson has a predict block and no lab block before it, prerequisites exist and have no cycle, text is plain and short. The lessons test also runs every number a lesson states through the real engines. Lesson text is still checked against a textbook before release (step 11): the file names the chapters to use, and the page goes next to each claim when it is checked.
 
-Built so far: lessons 1, 2, 7 and 8. Lesson 7 has no prerequisite yet. When lesson 3 (loads and stores) exists, it becomes a prerequisite of lesson 7, following the concept graph below.
+All 10 lessons are built, and each challenge closes exactly one lesson. Prerequisites: 2 needs 1. 3 and 4 need 2. 5 needs 3 and 4. 6 needs 5. 7 needs 3. 8 needs 7. 9 needs 8. 10 needs 9. Lesson 7 requires lesson 3 (loads and stores), following the concept graph below. Textbook review is tracked in `CONTENT_REVIEW.md`.
 
 ## Concept graph
 
@@ -100,9 +100,9 @@ Progress is computed from the saved attempts (`progressFor`), never stored on it
 
 Events recorded locally: `session_start`, `challenge_opened`, `hint_used`, `challenge_passed`, `experiment_saved`. `summarize()` turns them and the attempts into the activation numbers (challenges opened and passed, time to first pass, visits, latest visit length). The Arena shows them under "Session summary". Nothing leaves the browser.
 
-Step 10 adds `SupabaseStore` behind the same interface. On first sign-in, local data is merged into the account: keep the earliest pass time, sum attempts, never delete.
+Accounts are deferred to the start of Phase 3. Then a `SupabaseStore` goes behind the same interface. On first sign-in, local data is merged into the account: keep the earliest pass time, sum attempts, never delete.
 
-## Data model for accounts (step 10)
+## Data model for accounts (planned, Phase 3)
 
 Supabase with Postgres. Row-level security on every table: a row is readable and writable only when `user_id = auth.uid()`.
 
@@ -126,6 +126,6 @@ A saved experiment is a lab config plus a name. Loading it opens the lab with th
 
 ## Open questions for you
 
-1. Do you want email sign-in in Phase 2, or only local progress until Phase 3? Dropping sign-in saves about 6 days.
-2. Should lessons be written first in English only? Recommended: yes.
+1. Email sign-in: decided. Local progress only in Phase 2, accounts at the start of Phase 3.
+2. Should lessons be written first in English only? Decided: yes.
 3. Who can review lesson content against a textbook? A course instructor or a senior student would be ideal.
