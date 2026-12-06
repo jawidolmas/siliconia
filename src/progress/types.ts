@@ -1,7 +1,7 @@
 /**
  * Progress contract. Everything the learner does is saved through a `ProgressStore`, so the screens never
  * touch browser storage directly. `LocalStore` (this step) keeps it in the browser. A Supabase store
- * (step 10) will implement the same interface. Progress and mastery are computed from `attempts`, never stored.
+ * (Phase 3, with accounts) will implement the same interface. Progress and mastery are computed from `attempts`, never stored.
  */
 
 import type { LessonProgress } from "../lessons/types";
