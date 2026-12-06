@@ -178,7 +178,8 @@ describe("what to open next", () => {
     expect(a).toMatchObject({ kind: "challenge", challengeId: "predict-twos-complement" });
   });
   it("a concept with no lesson goes straight to a challenge", () => {
-    const a = nextAction(mastery({})["write-policy"], CATALOG, LESSONS, ctx());
+    const withoutLesson = LESSONS.filter((l) => !l.concepts.includes("write-policy"));
+    const a = nextAction(mastery({})["write-policy"], CATALOG, withoutLesson, ctx());
     expect(a).toMatchObject({ kind: "challenge", challengeId: "cache-write-policy" });
   });
   it("prefers a predict challenge while the mastery rule still needs one", () => {
@@ -192,6 +193,7 @@ describe("what to open next", () => {
     const m = computeMastery(CONCEPTS, CATALOG, dataFor(Object.fromEntries(all.map((id) => [id, first]))));
     const opened = LESSONS.map((l) => l.id);
     expect(nextAction(m.alu, CATALOG, LESSONS, ctx(all, opened))).toMatchObject({ kind: "lesson", lessonId: "alu-and-registers" });
-    expect(nextAction(m["write-policy"], CATALOG, LESSONS, ctx(all, opened))).toBeNull();
+    const withoutLesson = LESSONS.filter((l) => !l.concepts.includes("write-policy"));
+    expect(nextAction(m["write-policy"], CATALOG, withoutLesson, ctx(all, opened))).toBeNull();
   });
 });
