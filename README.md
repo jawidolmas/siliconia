@@ -18,7 +18,7 @@ Layout
 
 Labs: `cpu` (RV32I single-cycle, assembler, fault injection), `ram` (SRAM/DRAM), `cache` (policies, miss classification) and `counter` (engine test).
 
-Status: Phase 1 (proof of concept). All three demos built. 10 RV32I reference programs and cache cross-check pass. Pending: tester session (`docs/PHASE1_TEST_PLAN.md`).
+Status: Phase 2 closed (challenge engine, 25 challenges, 10 lessons, Academy, progress in the browser). Content checked against lecture notes and RARS. Not done: exit test with students (first task of Phase 3), accounts (Phase 3). See `docs/PHASE2_PLAN.md`.
 
 Deferred
 - Web Workers for simulation. Engines run on the main thread; revisit when a lab needs it (pipeline, RTL).

@@ -17,7 +17,8 @@ Roadmap goal: weeks 11 to 20. A student goes from zero to solving a cache-config
 | 8 | Lesson format and player, first 4 lessons (1, 2, 7, 8), Academy screen | Done |
 | 9 | Concept graph, mastery rules, dashboard on the Academy screen | Done |
 | 10 | Accounts: Supabase sign-in, sync | **Deferred to Phase 3** (decision below) |
-| 11 | Remaining 6 lessons (3, 4, 5, 6, 9, 10) | Written, every number checked by tests. Textbook review still open |
+| 11 | Remaining 6 lessons (3, 4, 5, 6, 9, 10) | Done. Every number checked by tests. Claims reviewed against lecture notes and RARS, not the textbook (see `CONTENT_REVIEW.md`) |
+| 12 | Exit test with 5 students | **Not run.** No testers available. Phase closed without it (decision below) |
 
 All 10 lessons exist and all 25 challenges close exactly one lesson. Not yet done from the roadmap: accounts (moved to Phase 3).
 
@@ -74,3 +75,11 @@ Five Computer Engineering students who have not seen the project. One 20 minute 
 - If fewer than 4 solve it, fix the stuck points before starting Phase 3.
 
 Run two of these sessions after step 6, before you build lessons. That tells you whether the Arena itself is clear.
+## Phase 2 closing note (2026-12-06)
+
+Phase 2 is closed without the exit test and without a human reviewer. What replaced them, and what is still open:
+
+- Content review: done against open lecture notes and RARS. Weaker than the book. Lesson 6 and all challenge prompts and hints still have no second reader.
+- CPU reference check: done. All 10 reference programs match RARS.
+- Exit test (4 of 5 students solve the cache challenge in 20 minutes): **not run.** This is also the evidence the skipped Phase 1 tester session was meant to give. Run it at the start of Phase 3, before building accounts. If fewer than 4 of 5 solve it, fix the stuck points first.
+- Accounts: moved to Phase 3, as decided earlier.

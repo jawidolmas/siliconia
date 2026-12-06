@@ -435,7 +435,7 @@ const associativityReplacementMisses: Lesson = {
     },
     {
       kind: "text",
-      body: "More ways remove conflict misses, because blocks that share a set get more places to live. Fully associative has a single set, so it has no conflict misses at all.\n\nMore ways do not remove compulsory or capacity misses. Only bigger blocks or a bigger cache help with those, and each has a cost.",
+      body: "More ways remove conflict misses, because blocks that share a set get more places to live. Fully associative has a single set, so it has no conflict misses at all.\n\nMore ways do not remove compulsory or capacity misses. Bigger blocks help with compulsory misses, because the neighbours arrive early. A bigger cache helps with capacity misses. Each has a cost: bigger blocks take longer to fetch and leave fewer lines, and a bigger cache costs more and can be slower.",
     },
     {
       kind: "predict",
