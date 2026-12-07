@@ -1,0 +1,28 @@
+.pipe { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.blk-bubble { stroke-dasharray: 5 4; fill: transparent; stroke: var(--muted); }
+.blk-stall { fill: #f3e7c4; stroke: var(--signal); stroke-width: 3; }
+.blk-flush { fill: #f4dcd9; stroke: var(--fault); stroke-width: 3; stroke-dasharray: 5 4; }
+.pipe-notes { list-style: none; margin: 0; padding: 0; font: 13px var(--mono); display: flex; flex-direction: column; gap: 2px; }
+.pipe-notes li { padding: 2px 6px; border-left: 3px solid var(--rule); }
+.pipe-notes .quiet { color: var(--muted); border-left-color: transparent; }
+.pipe-notes .note-stall { border-left-color: var(--signal); background: #f3e7c4; }
+.pipe-notes .note-flush, .pipe-notes .note-mispredict { border-left-color: var(--fault); background: #f4dcd9; }
+.pipe-notes .note-forward, .pipe-notes .note-predict { border-left-color: var(--trace); background: #e4eeea; }
+.pipe-notes strong { text-transform: uppercase; font-size: 11px; margin-right: 6px; }
+.pipe-scroll { overflow-x: auto; }
+.pipe-diagram { border-collapse: collapse; font: 12px var(--mono); }
+.pipe-diagram th, .pipe-diagram td { border: 1px solid var(--rule); padding: 2px 6px; text-align: center; min-width: 40px; }
+.pipe-diagram th[scope=row] { text-align: left; white-space: nowrap; background: var(--panel); font-weight: 400; }
+.pipe-diagram thead th { background: var(--panel); color: var(--muted); }
+.pipe-diagram thead th.now { color: var(--ink); box-shadow: inset 0 -3px 0 var(--trace); }
+.pipe-diagram .st-IF { background: #e8ecef; }
+.pipe-diagram .st-ID { background: #e4eeea; }
+.pipe-diagram .st-EX { background: #dbe8f3; }
+.pipe-diagram .st-MEM { background: #ece4f3; }
+.pipe-diagram .st-WB { background: #e6efd9; }
+.pipe-diagram .st-wait { background: #f3e7c4; font-weight: 600; border: 2px dashed var(--signal); }
+.pipe-diagram tr.squashed { opacity: .6; }
+.pipe-diagram tr.squashed code { text-decoration: line-through; }
+.pipe-diagram .tag { color: var(--fault); font-size: 11px; }
+.pipe-diagram .quiet, .pipe-legend, .pipe-note { color: var(--muted); font-size: 12px; }
+.pipe-legend, .pipe-note { margin: 0; }
