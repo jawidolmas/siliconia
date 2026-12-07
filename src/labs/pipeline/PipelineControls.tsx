@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { BranchPolicy, PipelineConfig } from "./engine";
+import { PipelineCompare } from "./PipelineCompare";
 
 export const PIPELINE_SAMPLE = `# One run with a data dependency, a load-use, and a loop branch
 addi x1, x0, 4
@@ -46,6 +47,7 @@ export function PipelineControls({ config, setConfig }: { config: PipelineConfig
         Model: branches and jumps resolve in EX, so a wrong guess squashes two instructions. A store that uses a loaded value waits for the load-use stall.
         Turn hazard detection off to see what a pipeline without interlocks computes.
       </p>
+      <PipelineCompare config={config} />
     </div>
   );
 }
