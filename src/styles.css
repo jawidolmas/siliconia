@@ -6,6 +6,8 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+/* Only the page areas scroll (the landing page, and main inside the app), never the document itself, so there is one scrollbar. */
+html, body { overflow: hidden; }
 body { background: var(--paper); color: var(--ink); font: 15px/1.5 var(--sans); }
 button, input { font: inherit; color: inherit; }
 button { background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
@@ -14,14 +16,16 @@ button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--trace); border-color: var(--trace); color: #fff; }
 :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 
-.app { display: grid; grid-template-columns: 220px 1fr; height: 100%; }
+.app { display: grid; grid-template-columns: 220px 1fr; grid-template-rows: minmax(0, 1fr); height: 100%; }
 .rail { border-right: 1px solid var(--rule); padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--panel); }
 .brand { font-weight: 600; font-size: 18px; padding: 4px 10px 16px; }
+.brand-link { display: block; width: 100%; border: 0; background: none; border-radius: 6px; text-align: left; font-family: inherit; color: inherit; cursor: pointer; }
+.brand-link:hover { color: var(--trace); }
 .nav { display: flex; justify-content: space-between; align-items: baseline; text-align: left; border: 0; background: transparent; border-radius: 4px; padding: 8px 10px; width: 100%; }
 .nav small { color: var(--muted); font-size: 12px; }
 .nav.active { background: #dfe9e6; box-shadow: inset 3px 0 0 var(--trace); }
 .nav.planned { color: var(--muted); }
-main { overflow: auto; }
+main { overflow: auto; min-height: 0; }
 .lab-layout { display: grid; grid-template-columns: 220px 1fr; min-height: 100%; }
 .lab-list { padding: 16px 12px; border-right: 1px solid var(--rule); display: flex; flex-direction: column; gap: 2px; }
 .lab-list h3, .panel h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
@@ -66,6 +70,7 @@ dt { color: var(--muted); font-size: 13px; margin-bottom: 2px; }
 
 @media (max-width: 900px) {
   .app, .lab-layout, .lab-grid { grid-template-columns: 1fr; }
+  .app { grid-template-rows: auto minmax(0, 1fr); }
   .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--rule); }
   .lab-list { border-right: 0; border-bottom: 1px solid var(--rule); }
 }
