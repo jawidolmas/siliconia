@@ -19,6 +19,7 @@ export function LabShell({ lab }: { lab: LabDefinition<any, any> }) {
   useEffect(() => () => runner.dispose(), [runner]);
   const s = useRunner(runner);
   const { Canvas, Controls } = lab;
+  const states = useMemo(() => s.history.slice(0, s.index + 1).map((f) => f.state), [s.history, s.index, s.length]);
 
   return (
     <div className="lab">
@@ -34,7 +35,7 @@ export function LabShell({ lab }: { lab: LabDefinition<any, any> }) {
       <ControlBar runner={runner} />
       <div className="lab-grid">
         <section className="canvas" aria-label="Visual canvas">
-          <Canvas state={s.frame.state} events={s.frame.events} />
+          <Canvas state={s.frame.state} events={s.frame.events} states={states} />
         </section>
         <Inspector rows={lab.engine.inspect(s.frame.state)} />
         <Timeline runner={runner} />
