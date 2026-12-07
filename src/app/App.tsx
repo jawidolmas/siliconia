@@ -4,9 +4,19 @@ import { labs, plannedLabs } from "../labs/registry";
 import { Academy } from "../academy/Academy";
 import { Arena } from "../arena/Arena";
 import { defaultStore } from "../progress";
+import { Landing } from "../landing/Landing";
 import { destinations } from "./nav";
 
+/** The landing page is the address without a hash. The app is `#app`, so refresh and the back button both work. */
+const inApp = () => window.location.hash === "#app";
+
 export function App() {
+  const [entered, setEntered] = useState(inApp);
+  useEffect(() => {
+    const sync = () => setEntered(inApp());
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
   useEffect(() => { void defaultStore.recordEvent("session_start"); }, []);
   const [dest, setDest] = useState("lab");
   const [labId, setLabId] = useState(labs[0].id);
@@ -16,10 +26,12 @@ export function App() {
   const current = destinations.find((d) => d.id === dest)!;
   const lab = labs.find((l) => l.id === labId)!;
 
+  if (!entered) return <Landing onEnter={() => { window.location.hash = "app"; }} />;
+
   return (
     <div className="app">
       <nav className="rail" aria-label="Main">
-        <div className="brand">Siliconia Lab</div>
+        <button className="brand brand-link" onClick={() => { window.location.hash = ""; }} aria-label="Siliconia home page">Siliconia Lab</button>
         {destinations.map((d) => (
           <button key={d.id} className={d.id === dest ? "nav active" : "nav"} onClick={() => { setDest(d.id); setChallengeTarget(null); }} aria-current={d.id === dest ? "page" : undefined}>
             <span>{d.title}</span>
