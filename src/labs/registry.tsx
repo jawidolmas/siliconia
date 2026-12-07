@@ -8,6 +8,9 @@ import { CpuControls } from "./cpu/CpuControls";
 import { ramEngine, SAMPLE as RAM_SAMPLE, type RamConfig, type RamState } from "./ram/ramEngine";
 import { RamCanvas } from "./ram/RamCanvas";
 import { RamControls } from "./ram/RamControls";
+import { pipelineEngine, type PipelineConfig, type PipelineState } from "./pipeline/engine";
+import { PipelineCanvas } from "./pipeline/PipelineCanvas";
+import { PipelineControls, PIPELINE_DEFAULT } from "./pipeline/PipelineControls";
 import { cacheEngine, DEFAULT_CONFIG as CACHE_DEFAULT, type CacheConfig, type CacheState } from "./cache/cacheEngine";
 import { CacheCanvas } from "./cache/CacheCanvas";
 import { CacheControls } from "./cache/CacheControls";
@@ -18,7 +21,8 @@ export interface LabDefinition<S extends BaseState, C> {
   summary: string;
   engine: Engine<S, C>;
   defaultConfig: C;
-  Canvas: ComponentType<{ state: S; events: SimEvent[] }>;
+  /** `states` holds every recorded state up to and including the current one, for views that draw history (the pipeline diagram). */
+  Canvas: ComponentType<{ state: S; events: SimEvent[]; states?: S[] }>;
   /** Optional config controls. Changing config resets the run. */
   Controls?: ComponentType<{ config: C; setConfig: (c: C) => void }>;
 }
@@ -78,10 +82,18 @@ const cacheLab: LabDefinition<CacheState, CacheConfig> = {
   Controls: CacheControls,
 };
 
+const pipelineLab: LabDefinition<PipelineState, PipelineConfig> = {
+  id: "pipeline",
+  title: "Five-stage pipeline",
+  summary: "Run a program through IF, ID, EX, MEM and WB. Switch forwarding, branch handling and hazard detection, and read the cycle-by-cycle diagram to see where every stall and flush comes from.",
+  engine: pipelineEngine,
+  defaultConfig: PIPELINE_DEFAULT,
+  Canvas: PipelineCanvas,
+  Controls: PipelineControls,
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const labs: LabDefinition<any, any>[] = [cpuLab, ramLab, cacheLab, counterLab];
+export const labs: LabDefinition<any, any>[] = [cpuLab, pipelineLab, ramLab, cacheLab, counterLab];
 
 export interface PlannedLab { id: string; title: string; phase: string }
-export const plannedLabs: PlannedLab[] = [
-  { id: "pipeline", title: "Five-stage pipeline", phase: "Phase 3" },
-];
+export const plannedLabs: PlannedLab[] = [];
