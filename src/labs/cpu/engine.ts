@@ -45,7 +45,7 @@ sw   x2, 0(x0)
 lw   x3, 0(x0)
 `;
 
-function control(d: Decoded): Control {
+export function control(d: Decoded): Control {
   const c: Control = { regWrite: false, aluSrc: false, memRead: false, memWrite: false, memToReg: false, branch: false, jump: false, aluOp: "none" };
   switch (d.fmt) {
     case "R": return { ...c, regWrite: true, aluOp: d.name };
@@ -58,7 +58,7 @@ function control(d: Decoded): Control {
   }
 }
 
-function alu(op: string, a: number, b: number): number {
+export function alu(op: string, a: number, b: number): number {
   switch (op) {
     case "add": return (a + b) | 0;
     case "sub": return (a - b) | 0;
