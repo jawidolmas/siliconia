@@ -185,3 +185,12 @@ nop`;
     expect(run(cfg(nested, { branch: "stall" })).stats.mispredicts).toBe(0);
   });
 });
+describe("pipeline: redirect beats stall", () => {
+  it("an instruction stalled in ID on the wrong path is squashed, not counted as a stall", () => {
+    const src = "addi x2, x0, 5\nbeq x0, x0, end\nadd x3, x2, x2\naddi x4, x0, 1\nend: addi x5, x0, 7";
+    const s = run(cfg(src, { forwarding: false }));
+    expect([s.regs[3], s.regs[4], s.regs[5]]).toEqual([0, 0, 7]);
+    expect(s.stats.stalls).toBe(0);
+    expect(s.stats.flushed).toBe(2);
+  });
+});
