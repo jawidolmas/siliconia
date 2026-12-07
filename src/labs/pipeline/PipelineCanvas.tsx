@@ -1,5 +1,6 @@
 import type { SimEvent } from "../../engine/types";
 import { buildDiagram } from "./diagram";
+import { DiagramTable } from "./DiagramTable";
 import { STAGES, type PipelineState, type StageView } from "./engine";
 import "./pipeline.css";
 
@@ -50,31 +51,7 @@ export function PipelineCanvas({ state, events, states }: { state: PipelineState
         ))}
       </ul>
 
-      <div className="pipe-scroll">
-        <table className="pipe-diagram" aria-label="Pipeline diagram, one row per instruction and one column per cycle">
-          <thead>
-            <tr>
-              <th scope="col">Instruction</th>
-              {Array.from({ length: Math.max(0, diagram.lastCycle - diagram.firstCycle + 1) }, (_, i) => (
-                <th scope="col" key={i} className={diagram.firstCycle + i === state.cycle ? "now" : ""}>{diagram.firstCycle + i}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {diagram.rows.length === 0 && <tr><td className="quiet" colSpan={2}>The diagram fills in as you step.</td></tr>}
-            {diagram.rows.map((r) => (
-              <tr key={r.seq} className={r.squashed ? "squashed" : ""}>
-                <th scope="row"><code>{r.text}</code>{r.squashed && <span className="tag"> squashed</span>}</th>
-                {r.cells.map((c, i) => (
-                  <td key={i} className={c ? `st st-${c.stage}${c.stalled ? " st-wait" : ""}` : ""} title={c?.stalled ? "Waiting: stays in this stage next cycle" : undefined}>
-                    {c ? `${c.stage}${c.stalled ? "*" : ""}` : ""}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DiagramTable diagram={diagram} nowCycle={state.cycle} />
       <p className="pipe-legend">* means the instruction waits in that stage for another cycle. A squashed instruction was fetched on the wrong path and thrown away.</p>
     </div>
   );
