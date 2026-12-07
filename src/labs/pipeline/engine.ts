@@ -180,11 +180,11 @@ export const pipelineEngine: Engine<PipelineState, PipelineConfig> = {
       }
     }
 
-    // ID: hazard detection, then register read.
+    // ID: hazard detection, then register read. Skipped when EX redirects: the instruction in ID is on the wrong path and is squashed below.
     let idex: Slot | null = null;
     let ifid = s.ifid;
     let stalled = false;
-    if (s.ifid) {
+    if (s.ifid && redirect === null) {
       const i = s.ifid;
       const hits = (p: Slot | null) => writesReg(p) && ((i.usesRs1 && i.d.rs1 === p.d.rd) || (i.usesRs2 && i.d.rs2 === p.d.rd));
       if (s.hazardDetection) {
@@ -242,7 +242,7 @@ export const pipelineEngine: Engine<PipelineState, PipelineConfig> = {
 
     // A taken branch or jump in EX squashes the two younger instructions.
     if (redirect !== null) {
-      const kills = [stalled ? null : s.ifid, fetched].filter((x): x is Slot => !!x);
+      const kills = [s.ifid, fetched].filter((x): x is Slot => !!x);
       stats.flushed += kills.length;
       idex = null;
       ifid = null;
