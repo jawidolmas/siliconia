@@ -4,7 +4,7 @@
  */
 
 export type Visibility = "public" | "hidden";
-export type LabId = "cpu" | "cache" | "ram";
+export type LabId = "cpu" | "cache" | "ram" | "pipeline";
 
 export interface Case<I = unknown> {
   id: string;
