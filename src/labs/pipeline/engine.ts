@@ -17,7 +17,8 @@ import { decode, type Decoded } from "../cpu/isa";
  */
 export type BranchPolicy = "stall" | "not-taken" | "1-bit" | "2-bit";
 export const isDynamic = (b: BranchPolicy) => b === "1-bit" || b === "2-bit";
-export interface PipelineConfig { source: string; forwarding: boolean; branch: BranchPolicy; hazardDetection: boolean }
+export type PipelineFault = "none" | "no-forward-exmem" | "no-forward-memwb" | "no-load-use-stall" | "no-flush";
+export interface PipelineConfig { source: string; forwarding: boolean; branch: BranchPolicy; hazardDetection: boolean; fault?: PipelineFault }
 
 export type StageName = "IF" | "ID" | "EX" | "MEM" | "WB";
 export const STAGES: StageName[] = ["IF", "ID", "EX", "MEM", "WB"];
@@ -42,7 +43,7 @@ export interface PipelineStats { retired: number; stalls: number; flushed: numbe
 export interface PredEntry { counter: number; target: number }
 export interface PipelineState extends BaseState {
   pc: number; regs: number[]; mem: number[]; imem: number[]; listing: string[];
-  forwarding: boolean; branch: BranchPolicy; hazardDetection: boolean;
+  forwarding: boolean; branch: BranchPolicy; hazardDetection: boolean; fault: PipelineFault;
   error: string | null; nextSeq: number;
   /** Branch target buffer, keyed by branch PC. Empty unless the policy is dynamic. */
   predictor: Record<number, PredEntry>;
@@ -68,7 +69,7 @@ export const pipelineEngine: Engine<PipelineState, PipelineConfig> = {
   init(config) {
     const base = {
       cycle: 0, pc: 0, regs: new Array(32).fill(0), mem: new Array(DATA_WORDS).fill(0),
-      forwarding: config.forwarding, branch: config.branch, hazardDetection: config.hazardDetection,
+      forwarding: config.forwarding, branch: config.branch, hazardDetection: config.hazardDetection, fault: config.fault ?? "none",
       nextSeq: 1, ifid: null, idex: null, exmem: null, memwb: null, stages: null, why: ["start", "start", "start", "start"] as [string, string, string, string],
       predictor: {} as Record<number, PredEntry>,
       stats: { retired: 0, stalls: 0, flushed: 0, branches: 0, mispredicts: 0 },
@@ -135,11 +136,11 @@ export const pipelineEngine: Engine<PipelineState, PipelineConfig> = {
       const x = s.idex;
       const fwd = (reg: number, own: number, used: boolean, name: string): number => {
         if (!used || reg === 0 || !s.forwarding) return own;
-        if (writesReg(s.exmem) && s.exmem.d.rd === reg && !s.exmem.ctrl.memRead) {
+        if (writesReg(s.exmem) && s.fault !== "no-forward-exmem" && s.exmem.d.rd === reg && !s.exmem.ctrl.memRead) {
           log("forwarding unit", "forward", `EX: ${name} x${reg} = ${s.exmem.result} forwarded from EX/MEM (${s.exmem.text})`);
           return s.exmem.result;
         }
-        if (writesReg(s.memwb) && s.memwb.d.rd === reg) {
+        if (writesReg(s.memwb) && s.fault !== "no-forward-memwb" && s.memwb.d.rd === reg) {
           const v = s.memwb.ctrl.memToReg ? s.memwb.memData! : s.memwb.result;
           log("forwarding unit", "forward", `EX: ${name} x${reg} = ${v} forwarded from MEM/WB (${s.memwb.text})`);
           return v;
@@ -184,11 +185,11 @@ export const pipelineEngine: Engine<PipelineState, PipelineConfig> = {
     let idex: Slot | null = null;
     let ifid = s.ifid;
     let stalled = false;
-    if (s.ifid && redirect === null) {
+    if (s.ifid && (redirect === null || s.fault === "no-flush")) {
       const i = s.ifid;
       const hits = (p: Slot | null) => writesReg(p) && ((i.usesRs1 && i.d.rs1 === p.d.rd) || (i.usesRs2 && i.d.rs2 === p.d.rd));
       if (s.hazardDetection) {
-        if (s.forwarding) stalled = !!s.idex && s.idex.ctrl.memRead && hits(s.idex);
+        if (s.forwarding) stalled = s.fault !== "no-load-use-stall" && !!s.idex && s.idex.ctrl.memRead && hits(s.idex);
         else stalled = hits(s.idex) || hits(s.exmem);
       }
       if (stalled) {
@@ -241,7 +242,7 @@ export const pipelineEngine: Engine<PipelineState, PipelineConfig> = {
     let whyIdex = stalled ? "stall" : s.why[0];
 
     // A taken branch or jump in EX squashes the two younger instructions.
-    if (redirect !== null) {
+    if (redirect !== null && s.fault === "no-flush") { pc = redirect; } else if (redirect !== null) {
       const kills = [s.ifid, fetched].filter((x): x is Slot => !!x);
       stats.flushed += kills.length;
       idex = null;
