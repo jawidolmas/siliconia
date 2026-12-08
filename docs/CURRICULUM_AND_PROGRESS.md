@@ -128,4 +128,4 @@ A saved experiment is a lab config plus a name. Loading it opens the lab with th
 
 1. Email sign-in: decided. Local progress only in Phase 2, accounts at the start of Phase 3.
 2. Should lessons be written first in English only? Decided: yes.
-3. Who can review lesson content against a textbook? A course instructor or a senior student would be ideal.
+3. Who can review lesson content against a textbook? A course instructor or a senior student would be ideal.  
