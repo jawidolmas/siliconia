@@ -62,3 +62,18 @@ Same pattern as `predict-cpu`: one case, the learner types values, the simulator
 4. The solution text explains why, in four sentences or fewer.
 5. Hints go from general to specific. The last hint does not give the answer.
 6. A person other than the author has read the prompt.
+## Wave 4: pipeline (Phase 3 step 5, part 1)
+
+Three new types, all checked by the pipeline engine: PP = predict the pipeline (`predict-pipeline`), BP = find the pipeline bug (`find-bug-pipeline`), CP = configure the pipeline (`configure-pipeline`). Lab id `pipeline`. These five live in `catalog-wave4.ts` and join `CATALOG` together with their lessons and concepts, so the lesson and concept tests stay green. `wave4.test.ts` pins every number to the engine and proves that exactly one answer passes the configure and find-the-bug challenges.
+
+Injected faults for BP: `no-forward-exmem`, `no-forward-memwb`, `no-load-use-stall`, `no-flush`.
+
+| # | id | Type | Idea | Concepts | Lvl | Status |
+|---|---|---|---|---|---|---|
+| 26 | predict-pipeline-dependency-chain | PP | Stalls and cycles of a dependency chain with no forwarding | pipelining, data-hazards | 1 | done |
+| 27 | predict-pipeline-load-use | PP | One load-use stall among forwarded pairs | forwarding, data-hazards | 2 | done |
+| 28 | predict-pipeline-branch-flush | PP | Mispredicts, squashed instructions and cycles of a loop, predict not taken | control-hazards | 2 | done |
+| 29 | pipeline-pick-branch-policy | CP | Pick the policy. A hidden nested loop separates 1-bit from 2-bit | control-hazards, branch-prediction | 3 | done |
+| 30 | find-bug-pipeline-forwarding | BP | Which forwarding path is missing. Hidden case repeats the fault on other registers | forwarding, data-hazards, debugging | 2 | done |
+
+Still to write for the pipeline: a find-the-bug for the load-use interlock and one for the missing flush, a configure challenge on forwarding, and a predict challenge with a taken jump. Each needs a program whose symptom separates its fault from the others.
