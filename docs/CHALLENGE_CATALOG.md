@@ -62,9 +62,9 @@ Same pattern as `predict-cpu`: one case, the learner types values, the simulator
 4. The solution text explains why, in four sentences or fewer.
 5. Hints go from general to specific. The last hint does not give the answer.
 6. A person other than the author has read the prompt.
-## Wave 4: pipeline (Phase 3 step 5, part 1)
+## Wave 4: pipeline (Phase 3 step 5)
 
-Three new types, all checked by the pipeline engine: PP = predict the pipeline (`predict-pipeline`), BP = find the pipeline bug (`find-bug-pipeline`), CP = configure the pipeline (`configure-pipeline`). Lab id `pipeline`. These five live in `catalog-wave4.ts` and join `CATALOG` together with their lessons and concepts, so the lesson and concept tests stay green. `wave4.test.ts` pins every number to the engine and proves that exactly one answer passes the configure and find-the-bug challenges.
+Three new types, all checked by the pipeline engine: PP = predict the pipeline (`predict-pipeline`), BP = find the pipeline bug (`find-bug-pipeline`), CP = configure the pipeline (`configure-pipeline`). Lab id `pipeline`. These five live in `catalog-wave4.ts` and are part of `CATALOG`. Two lessons close them (`pipelining-and-data-hazards`, `control-hazards-and-branch-prediction`). The Arena shows them with forms in `arena/forms.ts`. `wave4.test.ts` pins every number to the engine and proves that exactly one answer passes the configure and find-the-bug challenges.
 
 Injected faults for BP: `no-forward-exmem`, `no-forward-memwb`, `no-load-use-stall`, `no-flush`.
 
