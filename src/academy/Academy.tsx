@@ -16,13 +16,15 @@ const LESSON_STATE: Record<LessonStatus, string> = { new: "Not started", started
 interface Props {
   onOpenLab: (lab: string) => void;
   onOpenChallenge: (id: string) => void;
+  /** Open this lesson at once, for example when the daily loop sends the learner to it. */
+  initialOpenId?: string | null;
   store?: ProgressStore;
 }
 
 /** The lesson list and the lesson player. Progress is saved through the store, like the Arena. */
-export function Academy({ onOpenLab, onOpenChallenge, store = defaultStore }: Props) {
+export function Academy({ onOpenLab, onOpenChallenge, initialOpenId = null, store = defaultStore }: Props) {
   const { data, refresh } = useProgressData(store);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId);
   if (!data) return <div className="arena-page"><p className="lede">Loading your progress…</p></div>;
 
   const passed = new Set(CATALOG.filter((c) => progressFor(data, c).passed).map((c) => c.id));
