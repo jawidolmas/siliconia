@@ -1,6 +1,6 @@
 # Daily loop contract
 
-Phase 3 step 6. Five short steps, 19 minutes: recall (2), discover (5), experiment (5), challenge (5), explain (2). The screen is `src/daily/DailyLoop.tsx`. All logic is pure and tested in `src/daily/daily.test.ts`. The weekly mission and the home screen (step 7) are in `WEEKLY_MISSION.md`.
+Phase 3 step 6. Five short steps, 19 minutes: recall (2), discover (5), experiment (5), challenge (5), explain (2). The screen is `src/daily/DailyLoop.tsx`. All logic is pure and tested in `src/daily/daily.test.ts`. The weekly mission and the home screen (step 7) are in `WEEKLY_MISSION.md`. Completing the loop is saved as `daily_complete`, described in `INSTRUMENTATION.md`.
 
 ## Rules
 
@@ -23,5 +23,4 @@ Phase 3 step 6. Five short steps, 19 minutes: recall (2), discover (5), experime
 
 ## Not built yet
 
-- Daily loop completion in the local metrics, and export and import of progress (step 9).
 - Streaks. They are not part of the roadmap and are left out on purpose.
