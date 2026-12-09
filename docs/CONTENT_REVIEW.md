@@ -114,3 +114,17 @@ Method: no instructor or senior student was available, and the book was not used
 - Lesson 5 table shows `aluOp` as an operation name. Lecture notes use the 2-bit ALUOp code and a separate ALU control. The lesson says "this lab's control unit", so it is not wrong, but a learner who then reads a book will see a difference.
 - Lesson 9 wording was fixed (see its row).
 - Not covered by this review: challenge prompts and hints need a reader other than the author (checklist below).
+
+## Pipeline lessons (Phase 3 step 5), not yet reviewed
+
+Every number in lessons 11 and 12 is pinned to the pipeline engine in `lessons.test.ts`. No external source has been checked yet. Before release, compare each claim with a textbook pipeline diagram or RARS pipeline mode and record the source here.
+
+| Claim | Source | Checked |
+|---|---|---|
+| Five stages IF, ID, EX, MEM, WB. N independent instructions take N + 4 cycles. | | [ ] |
+| A dependent instruction waits in ID without forwarding. Distance 1 costs 2 stalls in this lab's model. | | [ ] |
+| Forwarding from EX/MEM and MEM/WB removes ALU-to-ALU stalls. | | [ ] |
+| A load followed by its user stalls 1 cycle even with forwarding (load-use stall). | | [ ] |
+| Model note: branches resolve in EX and a store does not get forwarding into MEM. Some textbooks resolve branches in ID, so their penalties are smaller. | | [ ] |
+| The stall policy costs 2 cycles per branch. Predict not taken costs 0 when right and 2 when wrong. | | [ ] |
+| A 1-bit predictor remembers the last outcome. A 2-bit counter needs two surprises to change its mind. A never-seen branch is predicted not taken. | | [ ] |
