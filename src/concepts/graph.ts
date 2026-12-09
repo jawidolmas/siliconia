@@ -28,6 +28,11 @@ export const CONCEPTS: Concept[] = [
   { id: "miss-types", title: "Miss types", needs: ["associativity"] },
   { id: "write-policy", title: "Write policies", needs: ["cache-mapping"] },
   { id: "amat", title: "Average memory access time", needs: ["miss-types", "locality"] },
+  { id: "pipelining", title: "Pipelining", needs: ["control-signals"] },
+  { id: "data-hazards", title: "Data hazards", needs: ["pipelining", "registers"] },
+  { id: "forwarding", title: "Forwarding", needs: ["data-hazards"] },
+  { id: "control-hazards", title: "Control hazards", needs: ["pipelining", "branches"] },
+  { id: "branch-prediction", title: "Branch prediction", needs: ["control-hazards"] },
 ];
 
 export const conceptById = (id: string, graph: Concept[] = CONCEPTS): Concept | undefined => graph.find((c) => c.id === id);
