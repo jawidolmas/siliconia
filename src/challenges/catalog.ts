@@ -2,6 +2,7 @@ import { observeFault, type ConfigureCacheInput, type ConfigureCacheSubmission, 
 import { WAVE1 } from "./catalog-wave1";
 import { WAVE2 } from "./catalog-wave2";
 import { WAVE3 } from "./catalog-wave3";
+import { WAVE4_PIPELINE } from "./catalog-wave4";
 import type { Challenge } from "./types";
 
 /** Starter challenges, one per type. The full set comes in a later step. Every `reference` is run by the test suite. */
@@ -76,4 +77,4 @@ const cacheFit: Challenge<ConfigureCacheInput, ConfigureCacheSubmission> = {
   reference: { size: 128, ways: 2 },
 };
 
-export const CATALOG = [predictSumLoop, ...WAVE1.slice(0, 9), findBugSignal, ...WAVE2, cacheFit, ...WAVE3, ...WAVE1.slice(9)] as unknown as Challenge[];
+export const CATALOG = [predictSumLoop, ...WAVE1.slice(0, 9), findBugSignal, ...WAVE2, cacheFit, ...WAVE3, ...WAVE1.slice(9), ...WAVE4_PIPELINE] as unknown as Challenge[];
