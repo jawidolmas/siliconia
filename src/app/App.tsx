@@ -5,6 +5,7 @@ import { Academy } from "../academy/Academy";
 import { Arena } from "../arena/Arena";
 import { DailyLoop } from "../daily/DailyLoop";
 import { Home } from "../home/Home";
+import { trackSession } from "../instrument";
 import { defaultStore } from "../progress";
 import { Landing } from "../landing/Landing";
 import { destinations } from "./nav";
@@ -20,6 +21,7 @@ export function App() {
     return () => window.removeEventListener("hashchange", sync);
   }, []);
   useEffect(() => { void defaultStore.recordEvent("session_start"); }, []);
+  useEffect(() => trackSession(defaultStore), []);
   const [dest, setDest] = useState("home");
   const [labId, setLabId] = useState(labs[0].id);
   // Set when a lesson sends the learner to a challenge. Clicking any menu item clears it.
