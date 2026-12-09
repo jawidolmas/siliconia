@@ -4,6 +4,7 @@ import { labs, plannedLabs } from "../labs/registry";
 import { Academy } from "../academy/Academy";
 import { Arena } from "../arena/Arena";
 import { DailyLoop } from "../daily/DailyLoop";
+import { Home } from "../home/Home";
 import { defaultStore } from "../progress";
 import { Landing } from "../landing/Landing";
 import { destinations } from "./nav";
@@ -19,7 +20,7 @@ export function App() {
     return () => window.removeEventListener("hashchange", sync);
   }, []);
   useEffect(() => { void defaultStore.recordEvent("session_start"); }, []);
-  const [dest, setDest] = useState("lab");
+  const [dest, setDest] = useState("home");
   const [labId, setLabId] = useState(labs[0].id);
   // Set when a lesson sends the learner to a challenge. Clicking any menu item clears it.
   const [challengeTarget, setChallengeTarget] = useState<string | null>(null);
@@ -43,7 +44,14 @@ export function App() {
         ))}
       </nav>
       <main>
-        {current.id === "lab" ? (
+        {current.id === "home" ? (
+          <Home
+            onOpenLab={goLab}
+            onOpenChallenge={(id) => { setChallengeTarget(id); setDest("challenges"); }}
+            onOpenLesson={(id) => { setLessonTarget(id); setDest("academy"); }}
+            onOpenDaily={() => { setChallengeTarget(null); setLessonTarget(null); setDest("daily"); }}
+          />
+        ) : current.id === "lab" ? (
           <div className="lab-layout">
             <aside className="lab-list" aria-label="Labs">
               <h3>Labs</h3>
