@@ -24,6 +24,16 @@
 .home .home-daily { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .home .home-daily .note { margin: 2px 0 0; }
 
+.home .data-panel { display: flex; flex-direction: column; gap: 10px; }
+.home .data-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.home .data-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.home .data-kv { margin: 0; max-width: 420px; }
+.home .data-confirm { border: 1px solid var(--rule); border-left: 4px solid var(--fault); border-radius: 6px; padding: 10px 12px; background: var(--paper); }
+.home .data-confirm p { margin: 0 0 8px; }
+.home .data-notice { margin: 0; font-size: 14px; }
+.home .data-notice.ok { color: var(--trace); }
+.home .data-notice.error { color: var(--fault); }
+
 @media (max-width: 640px) {
   .home .mission-step { grid-template-columns: 28px 1fr; }
   .home .step-act { grid-column: 2; flex-direction: row; align-items: center; flex-wrap: wrap; }
