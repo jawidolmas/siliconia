@@ -7,6 +7,7 @@ export interface Destination {
 }
 
 export const destinations: Destination[] = [
+  { id: "home", title: "Home", blurb: "Your next steps and this week's mission", phase: "Phase 3", live: true },
   { id: "lab", title: "Interactive Lab", blurb: "Explore and simulate hardware", phase: "Phase 1", live: true },
   { id: "daily", title: "Daily loop", blurb: "A 19-minute routine of recall, lesson, lab, challenge and explanation", phase: "Phase 3", live: true },
   { id: "academy", title: "Academy", blurb: "Structured learning paths", phase: "Phase 2", live: true },
