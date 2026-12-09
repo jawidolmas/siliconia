@@ -193,6 +193,11 @@ export class LocalStore implements ProgressStore {
     return this.update((d) => { d.events = [...d.events, { name, at: this.now(), ...(props ? { props } : {}) }].slice(-MAX_EVENTS); });
   }
 
+  replaceAll(d: ProgressData) {
+    this.write(parseData(d));
+    return Promise.resolve();
+  }
+
   clear() {
     this.memory = null;
     try { this.storage?.removeItem(STORAGE_KEY); } catch { /* nothing to remove */ }
