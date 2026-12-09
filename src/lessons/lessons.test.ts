@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG } from "../challenges/catalog";
 import { Runner } from "../engine/runner";
+import { simulatePipeline } from "../challenges/checkers";
 import { cpuEngine, type CpuConfig } from "../labs/cpu/engine";
 import { cacheEngine, DEFAULT_CONFIG, type CacheConfig } from "../labs/cache/cacheEngine";
 import {
@@ -13,13 +14,14 @@ describe("lesson catalog", () => {
   it("has no validation errors", () => {
     expect(validateLessons(LESSONS, CATALOG)).toEqual([]);
   });
-  it("has the ten lessons of the curriculum, in curriculum order", () => {
+  it("has the ten curriculum lessons in order, then the two pipeline lessons", () => {
     expect(LESSONS.map((l) => l.id)).toEqual([
       "binary-twos-complement", "alu-and-registers", "loads-and-stores", "control-flow", "single-cycle-datapath",
       "debugging-the-datapath", "memory-hierarchy-locality", "cache-mapping", "associativity-replacement-misses", "cache-performance",
+      "pipelining-and-data-hazards", "control-hazards-and-branch-prediction",
     ]);
   });
-  it("every one of the 25 challenges closes exactly one lesson", () => {
+  it("every challenge in the catalog closes exactly one lesson", () => {
     const all = LESSONS.flatMap((l) => l.challenges);
     expect(all.length).toBe(CATALOG.length);
     expect(new Set(all)).toEqual(new Set(CATALOG.map((c) => c.id)));
@@ -36,6 +38,8 @@ describe("lesson catalog", () => {
     expect(ids["debugging-the-datapath"]).toEqual(["find-bug-memwrite", "find-bug-memtoreg", "find-bug-branch-inverted", "find-bug-alu-op"]);
     expect(ids["associativity-replacement-misses"]).toEqual(["cache-kill-conflicts", "cache-policy-lru-vs-fifo", "cache-classify-misses"]);
     expect(ids["cache-performance"]).toEqual(["cache-minimize-amat", "cache-write-policy"]);
+    expect(ids["pipelining-and-data-hazards"]).toEqual(["predict-pipeline-dependency-chain", "predict-pipeline-load-use", "find-bug-pipeline-forwarding"]);
+    expect(ids["control-hazards-and-branch-prediction"]).toEqual(["predict-pipeline-branch-flush", "pipeline-pick-branch-policy"]);
   });
   it("no text block is longer than the limit", () => {
     for (const l of LESSONS) for (const b of l.blocks) if (b.kind === "text") expect(b.body.trim().split(/\s+/).length, l.id).toBeLessThanOrEqual(MAX_TEXT_WORDS);
@@ -278,6 +282,50 @@ describe("lesson 10: cache performance and design", () => {
 });
 
 // ---- the validator rejects what the contract forbids -------------------------------------------------------
+const pipe = (source: string, forwarding: boolean, branch: "stall" | "not-taken" | "1-bit" | "2-bit" = "not-taken") => {
+  const { state } = simulatePipeline({ source, forwarding, branch, hazardDetection: true, fault: "none" });
+  return { cycles: state.cycle, stalls: state.stats.stalls, squashed: state.stats.flushed, mispredicts: state.stats.mispredicts, retired: state.stats.retired, regs: state.regs };
+};
+
+describe("lesson 11: pipelining and data hazards", () => {
+  it("four independent instructions take N + 4 = 8 cycles", () => {
+    const r = pipe("addi x1, x0, 1\naddi x2, x0, 2\naddi x3, x0, 3\naddi x4, x0, 4", false);
+    expect([r.cycles, r.stalls]).toEqual([8, 0]);
+  });
+  it("a dependent pair costs 2 stalls without forwarding, none with it, and gives the same answer", () => {
+    const dep = "addi x1, x0, 5\nadd  x2, x1, x1";
+    const off = pipe(dep, false), on = pipe(dep, true);
+    expect([off.cycles, off.stalls, on.cycles, on.stalls]).toEqual([8, 2, 6, 0]);
+    expect([off.regs[2], on.regs[2]]).toEqual([10, 10]);
+  });
+  it("the load-use program costs 1 stall and 9 cycles with forwarding, 12 cycles without", () => {
+    const lu = "li x1, 4\nsw x1, 0(x0)\nlw x2, 0(x0)\nadd x3, x2, x2";
+    const on = pipe(lu, true), off = pipe(lu, false);
+    expect([on.cycles, on.stalls, off.cycles]).toEqual([9, 1, 12]);
+    expect(on.regs[3]).toBe(8);
+  });
+});
+
+describe("lesson 12: control hazards and branch prediction", () => {
+  const notTaken = "li x1, 1\nbeq x1, x0, end\naddi x3, x0, 1\nend: nop\nnop\nnop";
+  const loop6 = "li   x1, 0\nli   x2, 6\nloop: addi x1, x1, 1\nbne  x1, x2, loop\nnop\nnop";
+  it("a branch that is not taken: 12 cycles with the stall policy, 10 with predict not taken, nothing squashed", () => {
+    const stall = pipe(notTaken, true, "stall"), guess = pipe(notTaken, true, "not-taken");
+    expect([stall.retired, stall.cycles, guess.cycles, guess.squashed, guess.mispredicts]).toEqual([6, 12, 10, 0, 0]);
+  });
+  it("a taken branch costs the same 2 cycles whether the pipeline stalls or guesses wrong", () => {
+    const taken = "li x1, 0\nbeq x1, x0, end\naddi x3, x0, 1\nend: nop\nnop\nnop";
+    expect([pipe(taken, true, "stall").cycles, pipe(taken, true, "not-taken").cycles]).toEqual([11, 11]);
+  });
+  it("the six-pass loop under every policy", () => {
+    const by = (b: "stall" | "not-taken" | "1-bit" | "2-bit") => pipe(loop6, true, b);
+    expect(by("stall").retired).toBe(16);
+    expect([by("stall").cycles, by("stall").mispredicts]).toEqual([32, 0]);
+    expect([by("not-taken").mispredicts, by("not-taken").squashed, by("not-taken").cycles]).toEqual([5, 10, 30]);
+    for (const b of ["1-bit", "2-bit"] as const) expect([by(b).mispredicts, by(b).squashed, by(b).cycles], b).toEqual([2, 4, 24]);
+  });
+});
+
 const good = LESSONS[0];
 const ids = new Set(LESSONS.map((l) => l.id));
 const errs = (l: Lesson) => validateLesson(l, CATALOG, ids);
