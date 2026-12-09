@@ -46,7 +46,8 @@ export type ExperimentInput = Pick<Experiment, "id" | "lab" | "name" | "config">
 export type EventProps = Record<string, string | number | boolean>;
 /**
  * Privacy-safe instrumentation. Names in use: session_start, challenge_opened, hint_used, challenge_passed,
- * experiment_saved, lesson_opened. No raw time on site is tracked.
+ * experiment_saved, lesson_opened, recall_answered and daily_step (the daily loop), mission_step (the weekly mission).
+ * No raw time on site is tracked.
  */
 export interface AppEvent { name: string; at: number; props?: EventProps }
 
