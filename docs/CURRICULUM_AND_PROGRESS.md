@@ -58,6 +58,11 @@ Arrows point from a prerequisite to the concept that needs it.
 | miss-types | associativity |
 | write-policy | cache-mapping |
 | amat | miss-types, locality |
+| pipelining | control-signals |
+| data-hazards | pipelining, registers |
+| forwarding | data-hazards |
+| control-hazards | pipelining, branches |
+| branch-prediction | control-hazards |
 
 The graph lives in `src/concepts/graph.ts`. `validateGraph` rejects cycles, duplicate ids and unknown prerequisites. Every concept tag used by a challenge or a lesson must exist here, and every concept must have at least one challenge, or it could never be mastered. The test suite runs it against the real catalog.
 
@@ -66,7 +71,7 @@ The graph lives in `src/concepts/graph.ts`. `validateGraph` rejects cycles, dupl
 Mastery is earned only by answers the simulator checked. It is computed from the saved attempts (`src/concepts/mastery.ts`), never stored.
 
 - A concept is **mastered** when the learner has passed at least 2 different challenges tagged with it. If the concept has both a predict challenge and another type, at least one must be a predict.
-- **Thin concepts.** A concept with only one challenge is mastered by passing it. Today these are `locality`, `replacement`, `write-policy` and `amat`. A test lists them, so writing a second challenge for one of them is a deliberate change.
+- **Thin concepts.** A concept with only one challenge is mastered by passing it. Today these are `locality`, `replacement`, `write-policy`, `amat`, `pipelining` and `branch-prediction`. A test lists them, so writing a second challenge for one of them is a deliberate change.
 - **Pass quality**, from the number of checked attempts up to the first pass: 1 is strong, 2 is ok, 3 or more is weak. The solution only unlocks after two attempts and all hints, so every pass made after seeing the solution is weak too.
 - Weak passes count, but the concept is marked for review. The passes that count are the strongest ones that satisfy the rules, so a weak pass does not mark a concept that two strong passes already mastered.
 - Reading a lesson, revealing a prediction or watching an animation never counts.
