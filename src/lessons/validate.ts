@@ -4,7 +4,7 @@ import type { Block, Lesson } from "./types";
 export const MAX_TEXT_WORDS = 120;
 export const MIN_MINUTES = 5;
 export const MAX_MINUTES = 20;
-const LABS: readonly LabId[] = ["cpu", "cache", "ram"];
+const LABS: readonly LabId[] = ["cpu", "cache", "ram", "pipeline"];
 
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 // Lessons are plain text: no markup of any kind, so nothing needs sanitising when they are rendered.
