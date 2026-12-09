@@ -3,6 +3,7 @@ import { LabShell } from "../ui-kit/LabShell";
 import { labs, plannedLabs } from "../labs/registry";
 import { Academy } from "../academy/Academy";
 import { Arena } from "../arena/Arena";
+import { DailyLoop } from "../daily/DailyLoop";
 import { defaultStore } from "../progress";
 import { Landing } from "../landing/Landing";
 import { destinations } from "./nav";
@@ -22,6 +23,8 @@ export function App() {
   const [labId, setLabId] = useState(labs[0].id);
   // Set when a lesson sends the learner to a challenge. Clicking any menu item clears it.
   const [challengeTarget, setChallengeTarget] = useState<string | null>(null);
+  // Set when the daily loop sends the learner to a lesson. Clicking any menu item clears it.
+  const [lessonTarget, setLessonTarget] = useState<string | null>(null);
   const goLab = (id: string) => { if (labs.some((l) => l.id === id)) setLabId(id); setDest("lab"); };
   const current = destinations.find((d) => d.id === dest)!;
   const lab = labs.find((l) => l.id === labId)!;
@@ -33,7 +36,7 @@ export function App() {
       <nav className="rail" aria-label="Main">
         <button className="brand brand-link" onClick={() => { window.location.hash = ""; }} aria-label="Siliconia home page">Siliconia Lab</button>
         {destinations.map((d) => (
-          <button key={d.id} className={d.id === dest ? "nav active" : "nav"} onClick={() => { setDest(d.id); setChallengeTarget(null); }} aria-current={d.id === dest ? "page" : undefined}>
+          <button key={d.id} className={d.id === dest ? "nav active" : "nav"} onClick={() => { setDest(d.id); setChallengeTarget(null); setLessonTarget(null); }} aria-current={d.id === dest ? "page" : undefined}>
             <span>{d.title}</span>
             {!d.live && <small>{d.phase}</small>}
           </button>
@@ -57,8 +60,14 @@ export function App() {
           </div>
         ) : current.id === "challenges" ? (
           <Arena key={challengeTarget ?? "list"} initialOpenId={challengeTarget} onOpenLab={goLab} />
+        ) : current.id === "daily" ? (
+          <DailyLoop
+            onOpenLab={goLab}
+            onOpenChallenge={(id) => { setChallengeTarget(id); setDest("challenges"); }}
+            onOpenLesson={(id) => { setLessonTarget(id); setDest("academy"); }}
+          />
         ) : current.id === "academy" ? (
-          <Academy onOpenLab={goLab} onOpenChallenge={(id) => { setChallengeTarget(id); setDest("challenges"); }} />
+          <Academy key={lessonTarget ?? "list"} initialOpenId={lessonTarget} onOpenLab={goLab} onOpenChallenge={(id) => { setChallengeTarget(id); setDest("challenges"); }} />
         ) : (
           <div className="placeholder">
             <h2>{current.title}</h2>
