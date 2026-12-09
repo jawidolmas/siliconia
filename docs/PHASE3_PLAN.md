@@ -22,7 +22,7 @@ Roadmap goal: weeks 21 to 30. See `Hardware Engineering Platform — Roadmap.md`
 | 6 | Daily loop: recall (2), discover (5), experiment (5), challenge (5), explain (2) minutes, 19 in all. Spaced revision of learned concepts (1, 3, 7, 14, 30 day intervals) with fresh examples whose answers come from the simulators. Screen: Daily loop in the menu. Contract: `DAILY_LOOP.md`. | Done |
 | 7 | Weekly mission and home screen. First mission `fix-a-broken-pipeline`: see the damage in the lab, then predict, diagnose and repair with three existing pipeline challenges, passed this week (Monday to Sunday). Home is the first screen: Continue learning, Enter the lab, Solve a challenge, the mission and today's loop. Contract: `WEEKLY_MISSION.md`. | Done |
 | 8 | Cinematic 3D intro for the CPU, then cut to the 2D datapath. | |
-| 9 | Local instrumentation extended: session length, daily loop completion, mission completion. Export and import of progress as JSON. | |
+| 9 | Local instrumentation extended: active length of a visit, days you came back, daily loop completion, mission completion. Export and import of progress as JSON, on Home. Contract: `INSTRUMENTATION.md`. | Done |
 
 Each step ends with `npm test` green. One commit per file.
 
@@ -49,7 +49,7 @@ Fidelity label: cycle-accurate. Every choice below is shown in the lab, nothing 
 
 ## Risks
 
-1. **No identity, no retention data.** Without accounts the exit metric (day-7 retention, 30 weekly active learners) cannot be measured. Decide before step 9 whether accounts come back, or whether Phase 3 closes on local metrics only.
+1. **No identity, no retention data.** Without accounts the exit metric (day-7 retention, 30 weekly active learners) cannot be measured. Step 9 ships the stopgap: each tester exports a file and sends it (see `INSTRUMENTATION.md`). Still open: whether accounts come back, or whether Phase 3 closes on local metrics only.
 2. **Pipeline content has no second reader.** Check every stall and flush count in the lessons against a textbook diagram or RARS pipeline mode before release, and note the source in `CONTENT_REVIEW.md`.
 3. **Model simplifications.** Resolve-in-EX and no store forwarding give higher penalties than some textbooks (which resolve branches in ID). The lab must say so on screen. A student who has seen the other design should not think the lab is wrong.
 4. **Solo bandwidth.** Write challenges in batches of five, each with a reference solution and a test.
