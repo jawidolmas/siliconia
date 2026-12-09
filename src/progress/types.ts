@@ -46,8 +46,8 @@ export type ExperimentInput = Pick<Experiment, "id" | "lab" | "name" | "config">
 export type EventProps = Record<string, string | number | boolean>;
 /**
  * Privacy-safe instrumentation. Names in use: session_start, challenge_opened, hint_used, challenge_passed,
- * experiment_saved, lesson_opened, recall_answered and daily_step (the daily loop), mission_step (the weekly mission).
- * No raw time on site is tracked.
+ * experiment_saved, lesson_opened, recall_answered and daily_step (the daily loop), mission_step (the weekly mission),
+ * session_end (active length of a visit), daily_complete and mission_complete. See `docs/INSTRUMENTATION.md`.
  */
 export interface AppEvent { name: string; at: number; props?: EventProps }
 
@@ -85,4 +85,6 @@ export interface ProgressStore {
   recordEvent(name: string, props?: EventProps): Promise<void>;
   /** Remove everything this store holds. */
   clear(): Promise<void>;
+  /** Replace everything this store holds with `d` (an import). `d` is checked and cleaned like data read from storage. */
+  replaceAll(d: ProgressData): Promise<void>;
 }
