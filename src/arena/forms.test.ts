@@ -57,6 +57,11 @@ describe("toSubmission + checkers: what the form sends is understood by the chec
     "cache-predict-hits": { "count:hits": "2", "count:misses": "6" },
     "cache-address-split": { "split:1:tag": "0xD1", "split:1:index": "1", "split:1:offset": "7", "split:3:tag": "0x786", "split:3:index": "0", "split:3:offset": "9" },
     "cache-classify-misses": { "count:hits": "1", "count:compulsory": "7", "count:conflict": "3", "count:capacity": "1" },
+    "predict-pipeline-dependency-chain": { "count:stalls": "6", "count:cycles": "0xE" },
+    "predict-pipeline-load-use": { "count:stalls": "1", "count:cycles": "10" },
+    "predict-pipeline-branch-flush": { "count:mispredicts": "2", "count:squashed": "4", "count:cycles": "19" },
+    "pipeline-pick-branch-policy": { branch: "2-bit" },
+    "find-bug-pipeline-forwarding": { fault: "no-forward-memwb" },
   };
   for (const c of CATALOG) {
     it(`${c.id}: correct typed answer passes`, () => {
@@ -107,6 +112,43 @@ describe("caseView", () => {
   });
   it("never reveals a hidden case", () => {
     for (const c of CATALOG) for (const k of c.cases.filter((x) => x.visibility === "hidden")) expect(caseView(c, k)).toBeNull();
+  });
+});
+
+describe("pipeline challenges in the arena", () => {
+  it("predict: one field per asked count, in the order asked", () => {
+    expect(fieldsFor(byId("predict-pipeline-branch-flush")).map((f) => f.label)).toEqual(["Mispredicted branches", "Squashed instructions", "Total cycles"]);
+    expect(fieldsFor(byId("predict-pipeline-dependency-chain")).map((f) => f.key)).toEqual(["count:stalls", "count:cycles"]);
+  });
+  it("find-bug: a select with every pipeline fault, healthy first", () => {
+    const [f] = fieldsFor(byId("find-bug-pipeline-forwarding"));
+    expect(f.options!.map((o) => o.value)).toEqual(["", "none", "no-forward-exmem", "no-forward-memwb", "no-load-use-stall", "no-flush"]);
+  });
+  it("configure: only the free setting is offered, as a select", () => {
+    const [f, ...rest] = fieldsFor(byId("pipeline-pick-branch-policy"));
+    expect(rest).toEqual([]);
+    expect([f.key, f.kind]).toEqual(["branch", "select"]);
+    expect(f.options!.map((o) => o.value)).toEqual(["", "stall", "not-taken", "1-bit", "2-bit"]);
+  });
+  it("configure: empty settings are omitted and an unchosen select is reported by the checker", () => {
+    const c = byId("pipeline-pick-branch-policy");
+    expect(toSubmission(c, { branch: "" })).toEqual({});
+    expect(evaluate(c, toSubmission(c, { branch: "" }), CHECKERS).cases[0].detail?.note).toBe("Choose branch.");
+  });
+  it("shows the program and the machine setup, and never the answer", () => {
+    const c = byId("predict-pipeline-load-use");
+    const v = caseView(c, c.cases[0])!;
+    expect(v.code).toContain("lw   x2, 0(x0)");
+    expect(v.facts.join(" ")).toMatch(/Forwarding is on\. Branch handling: predict not taken/);
+    expect(JSON.stringify(v)).not.toMatch(/stalls|cycles/i);
+  });
+  it("find-bug shows the observed registers", () => {
+    const c = byId("find-bug-pipeline-forwarding");
+    expect(caseView(c, c.cases[0])!.facts[0]).toBe("Final values on the faulty pipeline: x3 = 7, x4 = 2.");
+  });
+  it("configure states the goal, the free setting and the fixed one", () => {
+    const c = byId("pipeline-pick-branch-policy");
+    expect(caseView(c, c.cases[0])!.facts).toEqual(["Goal: cycles at most 40.", "You choose: branch.", "Fixed: forwarding on."]);
   });
 });
 
