@@ -28,6 +28,11 @@ describe("concept graph", () => {
       "miss-types": ["associativity"],
       "write-policy": ["cache-mapping"],
       amat: ["miss-types", "locality"],
+      pipelining: ["control-signals"],
+      "data-hazards": ["pipelining", "registers"],
+      forwarding: ["data-hazards"],
+      "control-hazards": ["pipelining", "branches"],
+      "branch-prediction": ["control-hazards"],
     });
   });
   it("lists every concept after everything it needs", () => {
@@ -39,10 +44,10 @@ describe("concept graph", () => {
     for (const ch of CATALOG) for (const t of ch.concepts) expect(ids.has(t), `${ch.id}: ${t}`).toBe(true);
     for (const c of CONCEPTS) expect(taggedChallenges(CATALOG, c.id).length, c.id).toBeGreaterThan(0);
   });
-  // These four have one challenge each today, so a single pass masters them. When a second challenge is written for
+  // These six have one challenge each today, so a single pass masters them. When a second challenge is written for
   // one of them, remove it from this list: it will then need two passes like every other concept.
   it("names the concepts that have only one challenge", () => {
-    expect(thinConcepts(CONCEPTS, CATALOG)).toEqual(["locality", "replacement", "write-policy", "amat"]);
+    expect(thinConcepts(CONCEPTS, CATALOG)).toEqual(["locality", "replacement", "write-policy", "amat", "pipelining", "branch-prediction"]);
   });
 });
 
