@@ -11,6 +11,15 @@ export interface Metrics {
   msToFirstPass: number | null;
   /** From the latest session_start to the last thing the learner did after it. */
   lastSessionMs: number | null;
+  /** Active length of each visit that reported one (a `session_end` event), oldest first. Time in a hidden tab is not counted. */
+  sessionMs: number[];
+  avgSessionMs: number | null;
+  /** Local calendar days on which a visit started. */
+  activeDays: number;
+  /** Days on which the daily loop was completed, each counted once. */
+  dailyLoopsCompleted: number;
+  /** Weekly missions completed, each mission and week counted once. */
+  missionsCompleted: number;
   perChallenge: Record<string, ChallengeMetrics>;
 }
 
@@ -42,6 +51,20 @@ export function summarize(d: ProgressData): Metrics {
     const after = [...d.events.map((e) => e.at), ...d.attempts.map((a) => a.at)].filter((t) => t >= s);
     lastSessionMs = Math.max(...after) - s;
   }
+
+  // A visit's length is the largest `session_end` it reported. Each report is the total so far, so the last one wins.
+  const ordered = [...starts].sort((a, b) => a - b);
+  const ends = d.events.filter((e) => e.name === "session_end" && typeof e.props?.ms === "number" && Number.isFinite(e.props.ms) && e.props.ms >= 0);
+  const sessionMs: number[] = [];
+  ordered.forEach((s, i) => {
+    const next = ordered[i + 1] ?? Infinity;
+    const inside = ends.filter((e) => e.at >= s && e.at < next).map((e) => e.props!.ms as number);
+    if (inside.length) sessionMs.push(Math.max(...inside));
+  });
+  const localDay = (ms: number) => { const t = new Date(ms); return `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`; };
+  const named = (name: string, key: (e: ProgressData["events"][number]) => string | null) =>
+    new Set(d.events.filter((e) => e.name === name).map(key).filter((k): k is string => k !== null)).size;
+
   return {
     sessions: starts.length,
     challengesStarted: Object.keys(per).length,
@@ -49,6 +72,11 @@ export function summarize(d: ProgressData): Metrics {
     firstStartedAt, firstPassedAt,
     msToFirstPass: firstStartedAt !== null && firstPassedAt !== null ? Math.max(0, firstPassedAt - firstStartedAt) : null,
     lastSessionMs,
+    sessionMs,
+    avgSessionMs: sessionMs.length ? Math.round(sessionMs.reduce((a, b) => a + b, 0) / sessionMs.length) : null,
+    activeDays: new Set(starts.map(localDay)).size,
+    dailyLoopsCompleted: named("daily_complete", (e) => (typeof e.props?.day === "string" ? e.props.day : null)),
+    missionsCompleted: named("mission_complete", (e) => (typeof e.props?.mission === "string" && typeof e.props?.week === "string" ? `${e.props.mission}:${e.props.week}` : null)),
     perChallenge: per,
   };
 }
