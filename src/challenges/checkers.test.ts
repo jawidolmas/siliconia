@@ -11,8 +11,8 @@ describe("starter catalog", () => {
   it("has no authoring errors and every reference solution passes", () => {
     expect(validateCatalog(CATALOG, CHECKERS)).toEqual([]);
   });
-  it("uses all four types", () => {
-    expect(new Set(CATALOG.map((c) => c.type))).toEqual(new Set(["predict-cpu", "find-bug-cpu", "configure-cache", "predict-cache"]));
+  it("uses all seven types", () => {
+    expect(new Set(CATALOG.map((c) => c.type))).toEqual(new Set(["predict-cpu", "find-bug-cpu", "configure-cache", "predict-cache", "predict-pipeline", "find-bug-pipeline", "configure-pipeline"]));
   });
   it("has unique ids and only known concepts per challenge", () => {
     expect(new Set(CATALOG.map((c) => c.id)).size).toBe(CATALOG.length);
@@ -45,6 +45,11 @@ describe("starter catalog", () => {
       "cache-predict-hits": { counts: { hits: 3, misses: 5 } },
       "cache-address-split": { splits: { "1": { tag: 0xd1, index: 0, offset: 7 }, "3": { tag: 0x786, index: 0, offset: 9 } } },
       "cache-classify-misses": { counts: { hits: 1, compulsory: 7, conflict: 2, capacity: 2 } },
+      "predict-pipeline-dependency-chain": { counts: { stalls: 3, cycles: 14 } },
+      "predict-pipeline-load-use": { counts: { stalls: 0, cycles: 9 } },
+      "predict-pipeline-branch-flush": { counts: { mispredicts: 3, squashed: 6, cycles: 19 } },
+      "pipeline-pick-branch-policy": { branch: "stall" },
+      "find-bug-pipeline-forwarding": { fault: "no-forward-exmem" },
     };
     for (const c of CATALOG) {
       expect(wrong[c.id], `${c.id} needs a wrong answer in this table`).toBeDefined();
