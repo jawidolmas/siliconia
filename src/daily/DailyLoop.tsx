@@ -3,6 +3,7 @@ import { LAB_LABEL } from "../arena/forms";
 import { ArrowIcon, CheckIcon, CrossIcon } from "../arena/icons";
 import { CATALOG } from "../challenges/catalog";
 import { CONCEPTS } from "../concepts";
+import { useRecordCompletions } from "../instrument/useCompletions";
 import { LESSONS } from "../lessons";
 import { defaultStore, type ProgressStore } from "../progress";
 import { useProgressData } from "../progress/useProgressData";
@@ -33,6 +34,8 @@ export function DailyLoop({ onOpenLab, onOpenChallenge, onOpenLesson, store = de
     const now = new Date();
     return buildDailyPlan({ day: dayKey(now), dayStartMs: dayStart(now), now: now.getTime(), concepts: CONCEPTS, catalog: CATALOG, lessons: LESSONS, data });
   }, [data]);
+
+  useRecordCompletions(store, plan, null, data?.events ?? [], refresh);
 
   if (!data || !plan) return <div className="arena-page"><p className="lede">Loading your progress…</p></div>;
 
