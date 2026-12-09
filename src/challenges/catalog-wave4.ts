@@ -3,7 +3,7 @@ import type { Challenge } from "./types";
 
 /**
  * Pipeline challenges, wave 4. Every number below comes from the pipeline engine and is pinned by `wave4.test.ts`.
- * Not yet part of `CATALOG`: they join it together with their lessons and concepts, so the lesson and concept tests stay green.
+ * Part of `CATALOG`. Two lessons close them: `pipelining-and-data-hazards` and `control-hazards-and-branch-prediction`.
  */
 
 const CHAIN = `addi x1, x0, 5
