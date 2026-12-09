@@ -24,7 +24,7 @@ A mission is a short story with a few steps. Each step is a lab visit or a chall
 2. **A week runs Monday to Sunday**, in local time, and is named by its Monday (`2026-12-07`). The plan is a pure function of saved progress and the date (`buildMissionPlan`), and every day of one week gives the same plan, apart from the days left.
 3. **Done means done this week.** A challenge step is done when the challenge was passed since Monday 00:00. A pass from an earlier week does not count, and the step says "passed in an earlier week" so the learner knows why it is open again. The lab step is done when the lab was opened from the mission this week.
 4. **Rotation.** `pickMission` takes `missions[weekIndex % missions.length]`. With one mission, it is the same mission every week.
-5. **Nothing new is stored** except one event. `mission_step` (mission, week, step) is saved when the learner opens the lab from the mission. Challenge steps are read from saved attempts. The mission being complete is derived, not stored.
+5. **Two events are stored.** `mission_step` (mission, week, step) is saved when the learner opens the lab from the mission. `mission_complete` (mission, week) is saved once, when Home sees every step done. Challenge steps are read from saved attempts, and whether the mission is complete is still worked out from them. The completion event only feeds the metrics (`INSTRUMENTATION.md`).
 
 ### The first mission: Fix a broken pipeline
 
@@ -45,5 +45,4 @@ Add an object to `MISSIONS` in `src/mission/missions.ts`. Use challenges that ex
 
 ## Not built yet
 
-- Mission completion in the local metrics, and export and import of progress (step 9).
 - More than one mission, and a mission that is chosen from what the learner has not yet mastered.
