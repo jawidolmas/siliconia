@@ -1,7 +1,7 @@
 import type { Lesson } from "./types";
 
 /**
- * The ten lessons of docs/CURRICULUM_AND_PROGRESS.md, in curriculum order.
+ * The ten lessons of docs/CURRICULUM_AND_PROGRESS.md, in curriculum order, then the two pipeline lessons of Phase 3.
  * Every number in a lesson is checked against the simulators in lessons.test.ts.
  * Review before release (step 11): compare each claim with Patterson and Hennessy, Computer Organization and Design,
  * RISC-V Edition. Chapter 2 covers signed and unsigned numbers and the arithmetic instructions. Chapter 4 covers the
@@ -518,7 +518,125 @@ const cachePerformance: Lesson = {
   challenges: ["cache-minimize-amat", "cache-write-policy"],
 };
 
+const pipeliningAndDataHazards: Lesson = {
+  id: "pipelining-and-data-hazards",
+  title: "Pipelining and data hazards",
+  summary: "How five stages overlap, why a dependent instruction may have to wait, and how forwarding removes most of the waiting.",
+  concepts: ["pipelining", "data-hazards", "forwarding"],
+  requires: ["single-cycle-datapath"],
+  minutes: 15,
+  blocks: [
+    {
+      kind: "text",
+      body: "A single-cycle CPU finishes one instruction before it starts the next. A pipeline cuts the work into five stages: IF fetches, ID reads registers, EX computes, MEM touches memory and WB writes the result. While one instruction is in EX, the next is already in ID.\n\nOnce the pipeline is full, one instruction finishes every cycle. The first one needs 5 cycles to get through.",
+    },
+    {
+      kind: "code",
+      body: "addi x1, x0, 1\naddi x2, x0, 2\naddi x3, x0, 3\naddi x4, x0, 4",
+      caption: "Four instructions that do not depend on each other",
+    },
+    {
+      kind: "predict",
+      question: "Nothing here waits for anything. How many cycles does the pipeline need for these four instructions?",
+      answer: "8 cycles. The first instruction takes 5 cycles. Each of the other three finishes one cycle after the one before it: 5 + 3 = 8. In general, N instructions with no waiting take N + 4 cycles.",
+    },
+    {
+      kind: "text",
+      body: "A data hazard appears when an instruction needs a result that an earlier instruction has not written yet. The producer writes its result in WB, but the consumer reads its registers in ID, which can happen earlier.\n\nWithout any help, the consumer waits in ID until the result is in the register file. Each cycle it waits is a stall.",
+    },
+    {
+      kind: "code",
+      body: "addi x1, x0, 5\nadd  x2, x1, x1",
+      caption: "The add needs x1 from the instruction right before it",
+    },
+    {
+      kind: "predict",
+      question: "This pipeline has no forwarding. Two instructions take 2 + 4 = 6 cycles when nothing waits. How many cycles do they take here, and how many of them are stalls?",
+      answer: "8 cycles, of which 2 are stalls. The add is one step behind its producer. It must wait in ID until the addi has left MEM, and that costs 2 cycles. x2 ends as 10 either way. A stall changes the time, never the answer.",
+    },
+    {
+      kind: "text",
+      body: "Forwarding fixes most of this. The result of an ALU instruction exists at the end of EX. A forwarding path copies it from the EX/MEM or MEM/WB register straight into the ALU input of the next instruction, without waiting for WB.\n\nWith forwarding on, the addi and add above need no stall at all: 6 cycles.",
+    },
+    {
+      kind: "code",
+      body: "li x1, 4\nsw x1, 0(x0)\nlw x2, 0(x0)\nadd x3, x2, x2",
+      caption: "A load followed by its user",
+    },
+    {
+      kind: "predict",
+      question: "Forwarding is on. A load gets its data only at the end of MEM, and the add needs it at the start of EX. How many stall cycles does this program have, and how many cycles in total?",
+      answer: "1 stall and 9 cycles. 4 instructions take 4 + 4 = 8 cycles, and the add waits 1 cycle for the loaded value. Forwarding cannot pass on data that does not exist yet. This one-cycle stall is called the load-use stall. With forwarding off, the same program takes 12 cycles.",
+    },
+    {
+      kind: "text",
+      body: "This lab uses one fixed model. Branches are resolved in EX. A store that uses a loaded value waits for the load-use stall like any other user. Some textbooks resolve branches earlier or forward into MEM, so their cycle counts can differ from the lab by a cycle or two. The lab shows every stall, so you can always see why.",
+    },
+    {
+      kind: "lab",
+      lab: "pipeline",
+      task: "Type the load program into the pipeline lab. Run it with forwarding on and off, and read the cycle-by-cycle diagram to find the stalls.",
+    },
+  ],
+  challenges: ["predict-pipeline-dependency-chain", "predict-pipeline-load-use", "find-bug-pipeline-forwarding"],
+};
+
+const controlHazardsAndBranchPrediction: Lesson = {
+  id: "control-hazards-and-branch-prediction",
+  title: "Control hazards and branch prediction",
+  summary: "What a branch costs in a pipeline, and how guessing its direction saves cycles.",
+  concepts: ["control-hazards", "branch-prediction"],
+  requires: ["pipelining-and-data-hazards", "control-flow"],
+  minutes: 15,
+  blocks: [
+    {
+      kind: "text",
+      body: "A branch is a problem for a pipeline. The pipeline learns whether the branch is taken only in EX. By then it has already fetched the two instructions behind it, and it does not know if they are the right ones. This is a control hazard.\n\nThere are two simple ways out. Stall: stop fetching until the branch resolves. Or guess: keep fetching and throw the work away if the guess was wrong.",
+    },
+    {
+      kind: "text",
+      body: "The stall policy holds fetch for 2 cycles on every branch, taken or not. The predict-not-taken policy fetches on. If the branch is not taken, the guess was right and nothing is lost. If it is taken, the 2 fetched instructions are squashed, which costs the same 2 cycles as a stall.\n\nSo guessing can never be worse than stalling, and it is free when the guess is right.",
+    },
+    {
+      kind: "code",
+      body: "li x1, 1\nbeq x1, x0, end\naddi x3, x0, 1\nend: nop\nnop\nnop",
+      caption: "A branch that is not taken",
+    },
+    {
+      kind: "predict",
+      question: "The beq is not taken here. Six instructions run in total. How many cycles does the program take with the stall policy, and how many with predict not taken?",
+      answer: "12 cycles with the stall policy: 6 + 4 = 10, plus 2 stall cycles for the branch. 10 cycles with predict not taken, because the guess was right and nothing was squashed.",
+    },
+    {
+      kind: "text",
+      body: "A loop branch is taken almost every time, so predict not taken is wrong almost every time. A dynamic predictor remembers what each branch did. A 1-bit predictor remembers only the last outcome. A 2-bit predictor uses a counter, so one surprise does not change its mind.\n\nThe predictor also keeps the branch target, in a branch target buffer. A branch it has never seen is predicted not taken.",
+    },
+    {
+      kind: "code",
+      body: "li   x1, 0\nli   x2, 6\nloop: addi x1, x1, 1\nbne  x1, x2, loop\nnop\nnop",
+      caption: "A loop that runs six times",
+    },
+    {
+      kind: "predict",
+      question: "With predict not taken, the bne is taken on passes 1 to 5 and not taken on pass 6. How many branches are mispredicted, how many instructions are squashed, and how many cycles does the program take? 16 instructions retire.",
+      answer: "5 mispredicts, 10 squashed instructions and 30 cycles: 16 + 4 + 10. With the stall policy it takes 32 cycles, because all 6 branches pay 2 cycles.",
+    },
+    {
+      kind: "predict",
+      question: "Now use a 1-bit predictor on the same loop. It is wrong on the first pass, because it has never seen this branch. After that it predicts taken. How many mispredicts does it make, and how many cycles does the program take?",
+      answer: "2 mispredicts: the first pass, and the last pass, when it predicts taken but the loop exits. That is 4 squashed instructions and 24 cycles. A 2-bit predictor gives the same result here. It wins when a loop is entered again and again.",
+    },
+    {
+      kind: "lab",
+      lab: "pipeline",
+      task: "Type the six-pass loop into the pipeline lab. Run it with each of the four branch policies and compare cycles, squashed instructions and mispredicts. Then compare two policies side by side.",
+    },
+  ],
+  challenges: ["predict-pipeline-branch-flush", "pipeline-pick-branch-policy"],
+};
+
 export const LESSONS: Lesson[] = [
   binaryTwosComplement, aluAndRegisters, loadsAndStores, controlFlow, singleCycleDatapath,
   debuggingDatapath, memoryHierarchyLocality, cacheMapping, associativityReplacementMisses, cachePerformance,
+  pipeliningAndDataHazards, controlHazardsAndBranchPrediction,
 ];
