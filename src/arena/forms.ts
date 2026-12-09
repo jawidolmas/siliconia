@@ -1,5 +1,6 @@
-import { FAULT_IDS, type ConfigureCacheInput, type FindBugInput, type PredictCacheInput, type PredictInput } from "../challenges/checkers";
+import { FAULT_IDS, PIPELINE_FAULT_IDS, type ConfigureCacheInput, type ConfigurePipelineInput, type FindBugInput, type FindBugPipelineInput, type PredictCacheInput, type PredictInput, type PredictPipelineInput } from "../challenges/checkers";
 import type { Case, Challenge, Verdict } from "../challenges";
+import type { BranchPolicy } from "../labs/pipeline/engine";
 
 /** Pure view logic for the Challenge Arena. No React here, so it can be tested without a browser. */
 
@@ -18,8 +19,11 @@ export const TYPE_LABEL: Record<string, string> = {
   "find-bug-cpu": "Find the bug",
   "configure-cache": "Configure the architecture",
   "predict-cache": "Predict the cache",
+  "predict-pipeline": "Predict the pipeline",
+  "find-bug-pipeline": "Find the pipeline bug",
+  "configure-pipeline": "Configure the pipeline",
 };
-export const LAB_LABEL: Record<string, string> = { cpu: "CPU", cache: "Cache", ram: "RAM" };
+export const LAB_LABEL: Record<string, string> = { cpu: "CPU", cache: "Cache", ram: "RAM", pipeline: "Pipeline" };
 
 const FAULT_LABEL: Record<string, string> = {
   none: "No fault (healthy CPU)",
@@ -30,6 +34,22 @@ const FAULT_LABEL: Record<string, string> = {
   "branch-inverted": "Branch condition inverted",
   "alu-sub-as-add": "ALU subtract acts as add",
 };
+
+const PIPELINE_FAULT_LABEL: Record<string, string> = {
+  none: "No fault (healthy pipeline)",
+  "no-forward-exmem": "No forwarding from EX/MEM",
+  "no-forward-memwb": "No forwarding from MEM/WB",
+  "no-load-use-stall": "No load-use stall",
+  "no-flush": "A taken branch does not flush",
+};
+const PIPE_COUNT_LABEL: Record<string, string> = { cycles: "Total cycles", retired: "Instructions retired", stalls: "Stall cycles", squashed: "Squashed instructions", mispredicts: "Mispredicted branches" };
+const BRANCH_ORDER: BranchPolicy[] = ["stall", "not-taken", "1-bit", "2-bit"];
+const BRANCH_LABEL: Record<string, string> = { stall: "Stall until resolved", "not-taken": "Predict not taken", "1-bit": "1-bit predictor", "2-bit": "2-bit predictor" };
+const PIPELINE_FIELDS: Record<string, Field> = {
+  forwarding: { key: "forwarding", label: "Forwarding", kind: "select", options: [{ value: "", label: "Choose on or off" }, { value: "on", label: "On" }, { value: "off", label: "Off" }] },
+  branch: { key: "branch", label: "Branch handling", kind: "select", options: [{ value: "", label: "Choose a policy" }, ...BRANCH_ORDER.map((b) => ({ value: b, label: BRANCH_LABEL[b] }))] },
+};
+const GOAL_LABEL: Record<string, string> = { maxCycles: "cycles", maxStalls: "stall cycles", maxSquashed: "squashed instructions", maxMispredicts: "mispredicted branches" };
 
 const COUNT_LABEL: Record<string, string> = { hits: "Hits", misses: "Misses", compulsory: "Compulsory misses", conflict: "Conflict misses", capacity: "Capacity misses" };
 
@@ -76,6 +96,19 @@ export function fieldsFor(c: Challenge): Field[] {
       const free = new Set(c.cases.flatMap((k) => (k.input as ConfigureCacheInput).free));
       return ["size", "block", "ways", "policy", "write", "allocate"].filter((k) => free.has(k as never)).map((k) => CACHE_FIELDS[k]);
     }
+    case "predict-pipeline": {
+      const input = c.cases[0].input as PredictPipelineInput;
+      return input.ask.counts.map((k): Field => ({ key: `count:${k}`, label: PIPE_COUNT_LABEL[k], kind: "text", hint: "A whole number" }));
+    }
+    case "find-bug-pipeline":
+      return [{
+        key: "fault", label: "Which fault explains the result?", kind: "select",
+        options: [{ value: "", label: "Choose a fault" }, ...PIPELINE_FAULT_IDS.map((f) => ({ value: f, label: PIPELINE_FAULT_LABEL[f] }))],
+      }];
+    case "configure-pipeline": {
+      const free = new Set(c.cases.flatMap((k) => (k.input as ConfigurePipelineInput).free));
+      return ["forwarding", "branch"].filter((k) => free.has(k as never)).map((k) => PIPELINE_FIELDS[k]);
+    }
     default:
       return [];
   }
@@ -104,8 +137,19 @@ export function toSubmission(c: Challenge, values: Record<string, string>): unkn
       }
       return { counts, splits };
     }
+    case "predict-pipeline": {
+      const counts: Record<string, string> = {};
+      for (const [k, val] of Object.entries(values)) if (k.startsWith("count:") && val.trim()) counts[k.slice(6)] = val.trim();
+      return { counts };
+    }
     case "find-bug-cpu":
+    case "find-bug-pipeline":
       return { fault: v("fault") };
+    case "configure-pipeline": {
+      const out: Record<string, string> = {};
+      for (const f of fieldsFor(c)) if (v(f.key)) out[f.key] = v(f.key);
+      return out;
+    }
     case "configure-cache": {
       const out: Record<string, string> = {};
       for (const f of fieldsFor(c)) if (v(f.key)) out[f.key] = v(f.key);
@@ -144,6 +188,36 @@ export function caseView(c: Challenge, k: Case): CaseView | null {
       const i = k.input as FindBugInput;
       const parts = [list(i.observed.regs, (r) => `x${r}`), list(i.observed.mem ?? {}, (w) => `mem[${w}]`)].filter(Boolean);
       return { codeLabel: "Program", code: i.program, facts: [`Final values on the faulty CPU: ${parts.join(", ")}.`] };
+    }
+    case "predict-pipeline": {
+      const i = k.input as PredictPipelineInput;
+      return {
+        codeLabel: "Program",
+        code: i.program,
+        facts: ["All registers and memory start at 0.", `Forwarding is ${i.setup.forwarding ? "on" : "off"}. Branch handling: ${BRANCH_LABEL[i.setup.branch].toLowerCase()}. Branches resolve in EX.`],
+      };
+    }
+    case "find-bug-pipeline": {
+      const i = k.input as FindBugPipelineInput;
+      const parts = [list(i.observed.regs, (r) => `x${r}`), list(i.observed.mem ?? {}, (w) => `mem[${w}]`)].filter(Boolean);
+      return {
+        codeLabel: "Program",
+        code: i.program,
+        facts: [`Final values on the faulty pipeline: ${parts.join(", ")}.`, `Forwarding and hazard detection are on, apart from the fault. Branch handling: ${BRANCH_LABEL[i.branch ?? "not-taken"].toLowerCase()}.`],
+      };
+    }
+    case "configure-pipeline": {
+      const i = k.input as ConfigurePipelineInput;
+      const goal = Object.entries(i.goal).map(([key, n]) => `${GOAL_LABEL[key]} at most ${n}`).join(" and ");
+      const fixed = [
+        i.fixed.forwarding === undefined ? "" : `forwarding ${i.fixed.forwarding ? "on" : "off"}`,
+        i.fixed.branch === undefined ? "" : BRANCH_LABEL[i.fixed.branch].toLowerCase(),
+      ].filter(Boolean);
+      return {
+        codeLabel: "Program",
+        code: i.program,
+        facts: [`Goal: ${goal}.`, `You choose: ${i.free.join(", ")}.`, ...(fixed.length ? [`Fixed: ${fixed.join(", ")}.`] : [])],
+      };
     }
     case "predict-cache": {
       const i = k.input as PredictCacheInput;
