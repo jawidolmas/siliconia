@@ -4,11 +4,13 @@ import { ArrowIcon, CheckIcon } from "../arena/icons";
 import { CATALOG } from "../challenges/catalog";
 import { CONCEPTS } from "../concepts";
 import { buildDailyPlan, dayKey, dayStart, isComplete, STEP_IDS, stepsDone } from "../daily";
+import { useRecordCompletions } from "../instrument/useCompletions";
 import { LESSONS } from "../lessons";
 import { buildMissionPlan, MISSIONS, type MissionStepState } from "../mission";
 import { defaultStore, type ProgressStore } from "../progress";
 import { useProgressData } from "../progress/useProgressData";
 import { buildHomeActions, type HomeAction } from "./actions";
+import { DataPanel } from "./DataPanel";
 import "../arena/arena.css";
 import "./home.css";
 
@@ -35,6 +37,8 @@ export function Home({ onOpenLab, onOpenChallenge, onOpenLesson, onOpenDaily, st
       daily: buildDailyPlan({ day: dayKey(now), dayStartMs: dayStart(now), now: now.getTime(), concepts: CONCEPTS, catalog: CATALOG, lessons: LESSONS, data }),
     };
   }, [data]);
+
+  useRecordCompletions(store, view?.daily ?? null, view?.mission ?? null, data?.events ?? [], refresh);
 
   if (!data || !view) return <div className="arena-page"><p className="lede">Loading your progress…</p></div>;
   const { actions, mission, daily } = view;
@@ -126,6 +130,8 @@ export function Home({ onOpenLab, onOpenChallenge, onOpenLesson, onOpenDaily, st
         </div>
         <button onClick={onOpenDaily}>Open the daily loop <ArrowIcon /></button>
       </section>
+
+      <DataPanel data={data} store={store} onChanged={refresh} />
     </div>
   );
 }
