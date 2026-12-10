@@ -14,6 +14,9 @@ import { PipelineControls, PIPELINE_DEFAULT } from "./pipeline/PipelineControls"
 import { cacheEngine, DEFAULT_CONFIG as CACHE_DEFAULT, type CacheConfig, type CacheState } from "./cache/cacheEngine";
 import { CacheCanvas } from "./cache/CacheCanvas";
 import { CacheControls } from "./cache/CacheControls";
+import { logicEngine, LOGIC_DEFAULT, type LogicConfig, type LogicState } from "./logic/engine";
+import { LogicCanvas } from "./logic/LogicCanvas";
+import { LogicControls } from "./logic/LogicControls";
 
 export interface LabDefinition<S extends BaseState, C> {
   id: string;
@@ -92,8 +95,18 @@ const pipelineLab: LabDefinition<PipelineState, PipelineConfig> = {
   Controls: PipelineControls,
 };
 
+const logicLab: LabDefinition<LogicState, LogicConfig> = {
+  id: "logic",
+  title: "Logic gates and circuits",
+  summary: "Build up from gates: multiplexers, decoders, encoders, adders and subtractors. Sweep every input row, watch the signal wave cross the gates, and inject a stuck-at fault to practise finding it.",
+  engine: logicEngine,
+  defaultConfig: LOGIC_DEFAULT,
+  Canvas: LogicCanvas,
+  Controls: LogicControls,
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const labs: LabDefinition<any, any>[] = [cpuLab, pipelineLab, ramLab, cacheLab, counterLab];
+export const labs: LabDefinition<any, any>[] = [cpuLab, pipelineLab, ramLab, cacheLab, logicLab, counterLab];
 
 export interface PlannedLab { id: string; title: string; phase: string }
 export const plannedLabs: PlannedLab[] = [];
