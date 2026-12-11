@@ -1,36 +1,36 @@
 .lesson-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 13px; }
 .arena-card .summary { margin: 0; font-size: 14px; color: var(--muted); }
-.arena-card.suggested { border-color: var(--signal); }
-.arena-card.suggested .state { color: var(--signal); }
+.arena-card.suggested { border-color: var(--green-500); }
+.arena-card.suggested .state { color: var(--green-700); }
 .lesson-body { display: flex; flex-direction: column; gap: 12px; }
 .lesson-body p { margin: 0 0 8px; max-width: 70ch; }
 .lesson-body p:last-child { margin-bottom: 0; }
 .lesson-block.text { padding: 0 2px; }
 .lesson-block .code-label { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
 .predict-block, .lab-block { padding: 12px 14px; }
-.predict-block { border-left: 4px solid var(--signal); }
-.lab-block { border-left: 4px solid var(--trace); }
+.predict-block { border-left: 4px solid var(--green-500); }
+.lab-block { border-left: 4px solid var(--green-700); }
 .predict-block .eyebrow, .lab-block .eyebrow { margin-bottom: 6px; }
-.predict-block .answer { margin: 10px 0 0; padding: 8px 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
+.predict-block .answer { margin: 10px 0 0; padding: 8px 10px; background: var(--green-50); border: 1px solid var(--border); border-radius: 4px; }
 .predict-block button, .lab-block button { margin-top: 6px; }
 .practice ul { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.practice li { display: flex; gap: 10px; align-items: center; border-top: 1px dotted var(--rule); padding-top: 8px; }
+.practice li { display: flex; gap: 10px; align-items: center; border-top: 1px dotted var(--border); padding-top: 8px; }
 .practice li .name { flex: 1; }
 .practice li small { color: var(--muted); display: block; }
-.practice li.passed .status-icon { color: var(--trace); }
+.practice li.passed .status-icon { color: var(--green-700); }
 .practice .note { margin: 0; color: var(--muted); font-size: 14px; }
 
 .path { display: flex; flex-direction: column; gap: 12px; }
 .path-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .path-head h3 { margin: 0; }
-.next-concept { margin: 0; padding: 10px 12px; border-left: 4px solid var(--signal); background: var(--paper); border-radius: 4px; }
+.next-concept { margin: 0; padding: 10px 12px; border-left: 4px solid var(--green-500); background: var(--green-50); border-radius: 4px; }
 .next-concept strong { display: block; font-size: 17px; margin-bottom: 4px; }
 .next-concept p { margin: 0 0 8px; max-width: 70ch; }
 .review-list .note { margin: 0 0 6px; color: var(--muted); font-size: 14px; }
 .review-list ul, .concept-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.review-list li, .concept-list li { display: flex; gap: 10px; align-items: center; border-top: 1px dotted var(--rule); padding-top: 6px; }
+.review-list li, .concept-list li { display: flex; gap: 10px; align-items: center; border-top: 1px dotted var(--border); padding-top: 6px; }
 .review-list .name, .concept-list .name { flex: 1; }
 .concept-list small { display: block; color: var(--muted); }
-.concept-list li.mastered .status-icon { color: var(--trace); }
+.concept-list li.mastered .status-icon { color: var(--green-700); }
 .concept-list .status-icon { width: 18px; display: inline-flex; }
 .concept-map summary { cursor: pointer; font-weight: 600; font-size: 14px; margin-bottom: 8px; }
