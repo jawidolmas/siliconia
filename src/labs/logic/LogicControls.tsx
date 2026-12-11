@@ -5,7 +5,7 @@ import "./logic.css";
 
 const GROUPS = [...new Set(CIRCUITS.map((c) => c.group))];
 
-export function LogicControls({ config, setConfig }: { config: LogicConfig; setConfig: (c: LogicConfig) => void }) {
+export function LogicControls({ config, setConfig, hidePicker = false }: { config: LogicConfig; setConfig: (c: LogicConfig) => void; hidePicker?: boolean }) {
   const circuit = getCircuit(config.circuit);
   const names = circuit.netlist.inputs;
   const n = names.length;
@@ -16,6 +16,7 @@ export function LogicControls({ config, setConfig }: { config: LogicConfig; setC
   return (
     <div className="lg-controls">
       <div className="config-row">
+        {!hidePicker && (
         <label>
           Circuit
           <select value={circuit.id} onChange={(e) => setConfig({ ...config, circuit: e.target.value, start: 0, stuckNet: "none" })}>
@@ -26,6 +27,7 @@ export function LogicControls({ config, setConfig }: { config: LogicConfig; setC
             ))}
           </select>
         </label>
+        )}
         <label>
           Sweep order
           <select value={config.order} onChange={(e) => setConfig({ ...config, order: e.target.value as SweepOrder })}>
@@ -34,7 +36,7 @@ export function LogicControls({ config, setConfig }: { config: LogicConfig; setC
           </select>
         </label>
       </div>
-      <p className="lg-about">{circuit.summary}</p>
+      {!hidePicker && <p className="lg-about">{circuit.summary}</p>}
       <div className="config-row">
         <span className="lg-ctl-label">Starting inputs</span>
         {names.map((name, k) => {
