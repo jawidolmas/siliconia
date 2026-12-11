@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { builderEngine, solve } from "./engine";
-import { addPart, connect, EMPTY, normalise, removePart, type Board, type Kind } from "./model";
+import { addPart, connect, EMPTY, normalise, removePart, replacements, replacePart, type Board, type Kind } from "./model";
 
 /** Parts get ids 1..n in order. Wires are [from, to, pin, out]. */
 function make(kinds: Kind[], wires: [number, number, number, number?][], goal = "free"): Board {
@@ -43,6 +43,15 @@ describe("board builder", () => {
     for (let r = builderEngine.step(s); r.state !== s; r = builderEngine.step(s)) { s = r.state; seen.push(s.fresh); }
     expect(seen).toEqual([[2], [3], [4]]);
     expect(s.lamps).toEqual([0]);
+  });
+  it("replaces a gate only with parts that have the same pins", () => {
+    expect(replacements("AND")).toEqual(["OR", "NAND", "NOR", "XOR", "XNOR"]);
+    for (const k of ["NOT", "MUX2", "MUX4", "DEC24", "DEC38", "IN", "OUT"] as Kind[]) expect(replacements(k)).toEqual([]);
+    const b = make(["IN", "IN", "AND", "OUT"], [[1, 3, 0], [2, 3, 1], [3, 4, 0]]);
+    const swapped = replacePart(b, 3, "NAND");
+    expect(swapped.wires).toEqual(b.wires);
+    expect(solve(swapped, [1, 1]).lamps).toEqual([0]);
+    expect(replacePart(b, 3, "NOT")).toEqual(b);
   });
   it("steps through every input row", () => {
     const s = builderEngine.init(make(["IN", "IN"], []));
