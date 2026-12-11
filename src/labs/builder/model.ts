@@ -63,6 +63,16 @@ export function movePart(b: Board, id: number, x: number, y: number): Board {
 
 export const toggle = (b: Board, id: number): Board => ({ ...b, parts: b.parts.map((p) => (p.id === id && p.kind === "IN" ? { ...p, on: !p.on } : p)) });
 
+const pinout = (k: Kind) => JSON.stringify([SHAPES[k].inputs.map((p) => p.label), SHAPES[k].outputs.map((p) => p.label)]);
+
+/** Parts that fit the same wires: same input pins and same output pins. */
+export const replacements = (kind: Kind): Kind[] => KINDS.filter((k) => k !== kind && pinout(k) === pinout(kind));
+
+/** Swaps a part in place and keeps its wires. A part that does not fit is refused. */
+export function replacePart(b: Board, id: number, kind: Kind): Board {
+  return { ...b, parts: b.parts.map((p) => (p.id === id && replacements(p.kind).includes(kind) ? { ...p, kind } : p)) };
+}
+
 export const removePart = (b: Board, id: number): Board => ({ ...b, parts: b.parts.filter((p) => p.id !== id), wires: b.wires.filter((w) => w.a !== id && w.b !== id) });
 
 /** An input pin holds one wire, so a new wire replaces the old one. */
