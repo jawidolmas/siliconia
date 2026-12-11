@@ -24,6 +24,10 @@ import { seqEngine, SEQ_DEFAULT, type SeqConfig, type SeqState } from "./sequent
 import { SeqCanvas } from "./sequential/SeqCanvas";
 import { SeqControls } from "./sequential/SeqControls";
 
+import { builderEngine, type BuilderState } from "./builder/engine";
+import { EMPTY, type Board } from "./builder/model";
+import { BuilderCanvas } from "./builder/BuilderCanvas";
+
 export interface LabDefinition<S extends BaseState, C> {
   id: string;
   title: string;
@@ -31,7 +35,7 @@ export interface LabDefinition<S extends BaseState, C> {
   engine: Engine<S, C>;
   defaultConfig: C;
   /** `states` holds every recorded state up to and including the current one, for views that draw history (the pipeline diagram). */
-  Canvas: ComponentType<{ state: S; events: SimEvent[]; states?: S[] }>;
+  Canvas: ComponentType<{ state: S; events: SimEvent[]; states?: S[]; config?: C; setConfig?: (c: C) => void }>;
   /** Optional config controls. Changing config resets the run. */
   Controls?: ComponentType<{ config: C; setConfig: (c: C) => void }>;
 }
@@ -131,8 +135,17 @@ const techLab: LabDefinition<TechState, LogicConfig> = {
   Controls: TechControls,
 };
 
+const builderLab: LabDefinition<BuilderState, Board> = {
+  id: "builder",
+  title: "Circuit builder",
+  summary: "Drag gates, multiplexers and decoders onto a board, wire them pin to pin, flip the switches and watch signals travel. Step through every input row, or pick a goal and let the simulator check it.",
+  engine: builderEngine,
+  defaultConfig: EMPTY,
+  Canvas: BuilderCanvas,
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const labs: LabDefinition<any, any>[] = [cpuLab, pipelineLab, ramLab, cacheLab, logicLab, sequentialLab, techLab, counterLab];
+export const labs: LabDefinition<any, any>[] = [cpuLab, pipelineLab, ramLab, cacheLab, logicLab, sequentialLab, techLab, builderLab, counterLab];
 
 export interface PlannedLab { id: string; title: string; phase: string }
 export const plannedLabs: PlannedLab[] = [];
