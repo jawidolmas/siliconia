@@ -118,7 +118,7 @@ export const logicEngine: Engine<LogicState, LogicConfig> = {
       if (now.nets[g.out] === s.nets[g.out]) continue;
       const args = g.in.map((n) => `${n}=${now.nets[n]}`).join(", ");
       const forced = s.stuck && s.stuck.net === g.out ? " (forced by the fault)" : "";
-      events.push({ cycle, component: `gate.${g.out}`, kind: "gate", detail: `${g.out} = ${g.type}(${args}) gives ${now.nets[g.out]}${forced}`, before: s.nets[g.out], after: now.nets[g.out] });
+      events.push({ cycle, component: `gate.${g.out}`, kind: "gate", detail: `${g.out} = ${g.type === "LUT" ? `LUT${g.size ?? g.in.length}` : g.type}(${args}) gives ${now.nets[g.out]}${forced}`, before: s.nets[g.out], after: now.nets[g.out] });
     }
     const summary = c.describe(now.inputs, now.outputs);
     events.push({ cycle, component: "outputs", kind: now.mismatch.length ? "mismatch" : "result", detail: now.mismatch.length ? `${summary} The reference function expects ${now.mismatch.map((o) => `${o} = ${now.expected[o]}`).join(", ")}` : summary });
