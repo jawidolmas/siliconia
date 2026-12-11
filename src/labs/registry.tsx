@@ -17,6 +17,12 @@ import { CacheControls } from "./cache/CacheControls";
 import { logicEngine, LOGIC_DEFAULT, type LogicConfig, type LogicState } from "./logic/engine";
 import { LogicCanvas } from "./logic/LogicCanvas";
 import { LogicControls } from "./logic/LogicControls";
+import { techEngine, TECH_DEFAULT, type TechState } from "./techmap/engine";
+import { TechCanvas } from "./techmap/TechCanvas";
+import { TechControls } from "./techmap/TechControls";
+import { seqEngine, SEQ_DEFAULT, type SeqConfig, type SeqState } from "./sequential/engine";
+import { SeqCanvas } from "./sequential/SeqCanvas";
+import { SeqControls } from "./sequential/SeqControls";
 
 export interface LabDefinition<S extends BaseState, C> {
   id: string;
@@ -105,8 +111,28 @@ const logicLab: LabDefinition<LogicState, LogicConfig> = {
   Controls: LogicControls,
 };
 
+const sequentialLab: LabDefinition<SeqState, SeqConfig> = {
+  id: "sequential",
+  title: "Latches and flip-flops",
+  summary: "Memory built from gates: SR and D latches, then master-slave D, T and JK flip-flops. Draw the input waves, watch the clock edge capture a value, and see a race when an SR latch is released badly.",
+  engine: seqEngine,
+  defaultConfig: SEQ_DEFAULT,
+  Canvas: SeqCanvas,
+  Controls: SeqControls,
+};
+
+const techLab: LabDefinition<TechState, LogicConfig> = {
+  id: "techmap",
+  title: "Technology mapping",
+  summary: "Rebuild one function from NAND gates only, NOR gates only, or FPGA lookup tables. Every version is checked against the original on every input row, and cell counts and depth are counted from the mapped netlists.",
+  engine: techEngine,
+  defaultConfig: TECH_DEFAULT,
+  Canvas: TechCanvas,
+  Controls: TechControls,
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const labs: LabDefinition<any, any>[] = [cpuLab, pipelineLab, ramLab, cacheLab, logicLab, counterLab];
+export const labs: LabDefinition<any, any>[] = [cpuLab, pipelineLab, ramLab, cacheLab, logicLab, sequentialLab, techLab, counterLab];
 
 export interface PlannedLab { id: string; title: string; phase: string }
 export const plannedLabs: PlannedLab[] = [];
