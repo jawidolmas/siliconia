@@ -1,4 +1,5 @@
 import type { Bit, Gate, GateType, Netlist } from "./netlist";
+import { TECHS, isTech, mapNetlist, type TechId } from "./techmap";
 
 export type Signals = Record<string, Bit>;
 
@@ -194,6 +195,23 @@ const adder2: Circuit = {
 export const CIRCUITS: Circuit[] = [mux2, mux4, decoder, encoder, halfAdder, fullAdder, fullSubtractor, adder2];
 export const DEFAULT_CIRCUIT = "full-adder";
 
+const mapped = new Map<string, Circuit>();
+
+/** The same function rebuilt for another technology. Same inputs and outputs, same reference, different gates. */
+export function techCircuit(base: Circuit, tech: TechId): Circuit {
+  const key = `${base.id}@${tech}`;
+  let c = mapped.get(key);
+  if (!c) {
+    const t = TECHS.find((x) => x.id === tech);
+    c = { ...base, id: key, title: `${base.title} (${t?.short ?? tech})`, group: "Technology mapping", netlist: mapNetlist(base.netlist, tech) };
+    mapped.set(key, c);
+  }
+  return c;
+}
+
+/** Accepts a plain id, or "id@tech" for a mapped version, for example "full-adder@nand". */
 export function getCircuit(id: string): Circuit {
-  return CIRCUITS.find((c) => c.id === id) ?? (CIRCUITS.find((c) => c.id === DEFAULT_CIRCUIT) as Circuit);
+  const [baseId, tech] = id.split("@");
+  const base = CIRCUITS.find((c) => c.id === baseId) ?? (CIRCUITS.find((c) => c.id === DEFAULT_CIRCUIT) as Circuit);
+  return tech && isTech(tech) ? techCircuit(base, tech) : base;
 }
