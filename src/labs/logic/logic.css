@@ -74,3 +74,5 @@
   .lg-changed .lg-body { animation: none; }
   .lg-wire { transition: none; }
 }
+
+.lg-lut-text { font: 700 12px ui-monospace, Menlo, Consolas, monospace; fill: var(--ink, currentColor); }
