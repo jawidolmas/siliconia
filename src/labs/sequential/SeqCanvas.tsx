@@ -26,9 +26,9 @@ export function SeqCanvas({ state, states }: { state: SeqState; events?: SimEven
         <Schematic layout={layout} nets={state.nets} changed={changed} waveKey={state.cycle} delayOf={delayOf} unknown={unknown} label={label} />
       </div>
       <p className="lg-legend">
-        <span className="lg-key lg-key1">1 = solid orange wire</span>
-        <span className="lg-key lg-key0">0 = dashed blue wire</span>
-        <span className="lg-key lg-keyx">? = undefined, the loop is racing</span>
+        <span className="lg-key lg-key1">1 = thick green wire</span>
+        <span className="lg-key lg-key0">0 = thin grey wire</span>
+        <span className="lg-key lg-keyx">? = dashed grey wire, the loop is racing</span>
         <span className="lg-note">Unit-delay gate model: every gate takes one step to react, and the wave follows that order. Real gate delays differ, and setup and hold times are not modelled, so change inputs away from clock edges.</span>
       </p>
       <Waveform element={element} state={state} states={history} />
