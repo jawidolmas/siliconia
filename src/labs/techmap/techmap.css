@@ -1,10 +1,10 @@
 .tm-verdict { margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; border: 2px solid; }
-.tm-ok { border-color: #2b8a3e; background: color-mix(in srgb, #2b8a3e 12%, transparent); }
-.tm-bad { border-color: var(--fault, #c92a2a); background: color-mix(in srgb, var(--fault, #c92a2a) 12%, transparent); }
+.tm-ok { border-color: var(--green-700); background: var(--green-100); }
+.tm-bad { border-color: var(--danger); background: var(--danger-tint); }
 .tm-table td, .tm-table th { padding: 4px 10px; }
 .tm-left { text-align: left !important; }
 .tm-techs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.tm-on { background: var(--lg-hi, #e8590c) !important; color: #fff !important; border-color: var(--lg-hi, #e8590c) !important; font-weight: 700; }
+.tm-on { background: var(--green-700) !important; color: var(--surface) !important; border-color: var(--green-700) !important; font-weight: 700; }
 .tm-how { font-size: 13px; }
-.sq-chip { padding: 5px 10px; border: 1px solid var(--ink, currentColor); border-radius: 999px; background: transparent; color: var(--ink, inherit); font-size: 13px; cursor: pointer; }
-.sq-chip:focus-visible { outline: 3px solid var(--lg-hi, #e8590c); outline-offset: 2px; }
+.sq-chip { padding: 5px 10px; border: 1px solid var(--green-900); border-radius: 999px; background: transparent; color: var(--green-900); font-size: 13px; cursor: pointer; }
+.sq-chip:focus-visible { outline: 3px solid var(--green-500); outline-offset: 2px; }
