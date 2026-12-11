@@ -9,7 +9,16 @@ export const MARGIN_X = 16;
 export const MARGIN_TOP = 34;
 export const NODE_GAP = 26;
 
-export type NodeKind = "input" | "gate" | "dummy" | "output";
+export type NodeKind = "input" | "gate" | "dummy" | "output" | "macro";
+
+/** A block drawn as one box (for example a master-slave flip-flop). Its gates are still simulated individually. */
+export interface MacroInfo {
+  title: string;
+  inPins: { net: string; label: string }[];
+  outPins: { net: string; label: string }[];
+  /** Every net driven inside the block. The box flashes when any of them changes. */
+  members: string[];
+}
 
 export interface LayoutNode {
   id: string;
@@ -17,6 +26,7 @@ export interface LayoutNode {
   col: number;
   net: string;
   gate?: Gate;
+  macro?: MacroInfo;
   x: number;
   y: number;
   w: number;
@@ -56,7 +66,12 @@ export function colX(col: number): number {
 
 /** y of an input pin of a node (gates) or of its single connection point (everything else). */
 export function pinY(n: LayoutNode, pin = 0): number {
-  return n.kind === "gate" ? n.y + (n.h * (pin + 1)) / (n.pins + 1) : n.y + n.h / 2;
+  return n.kind === "gate" || n.kind === "macro" ? n.y + (n.h * (pin + 1)) / (n.pins + 1) : n.y + n.h / 2;
+}
+
+/** y of an output pin. Only macros have more than one. */
+export function outPinY(n: LayoutNode, pin = 0): number {
+  return n.kind === "macro" && n.macro ? n.y + (n.h * (pin + 1)) / (n.macro.outPins.length + 1) : n.y + n.h / 2;
 }
 
 interface Edge {
