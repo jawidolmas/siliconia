@@ -1,0 +1,58 @@
+/* Shared components (docs/UI_DESIGN.md section 5). Every class starts with k- so nothing here collides with older styles.
+   Only tokens from tokens.css. Pages use these components and do not restyle them. */
+.k-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.k-left { text-align: left; } .k-right { text-align: right; } .k-center { text-align: center; }
+
+/* Button */
+.k-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-height); min-width: var(--target-min); padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--green-900); font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); cursor: pointer; transition: background var(--duration), border-color var(--duration); }
+.k-btn:hover:not(:disabled) { border-color: var(--green-700); }
+.k-btn:disabled { opacity: .45; cursor: default; }
+.k-btn-primary { background: var(--green-700); border-color: var(--green-700); color: var(--surface); }
+.k-btn-primary:hover:not(:disabled) { background: var(--green-900); border-color: var(--green-900); }
+.k-btn-quiet { background: transparent; border-color: transparent; color: var(--green-700); }
+.k-btn-quiet:hover:not(:disabled) { background: var(--green-100); border-color: transparent; }
+
+/* Tabs */
+.k-tablist { display: flex; gap: var(--space-4); border-bottom: 1px solid var(--border); }
+.k-tab { min-height: var(--control-height); padding: 0 var(--space-1); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font: var(--weight-normal) var(--text-sm)/var(--lh-sm) var(--font-sans); cursor: pointer; }
+.k-tab:hover { color: var(--green-900); }
+.k-tab[aria-selected="true"] { color: var(--green-900); font-weight: var(--weight-strong); border-bottom-color: var(--green-700); }
+.k-tabpanel { padding-top: var(--space-3); }
+
+/* Picker */
+.k-picker { min-height: var(--control-height); padding: 0 var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--green-900); font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); }
+
+/* Panel */
+.k-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); }
+.k-panel-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+.k-panel-title { flex: 1; margin: 0; font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); }
+.k-panel-actions { display: flex; gap: var(--space-2); align-items: center; }
+.k-panel-toggle { min-height: var(--target-min); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--green-700); font: var(--text-xs)/var(--lh-xs) var(--font-sans); cursor: pointer; }
+.k-panel-body { padding: var(--space-3); border-top: 1px solid var(--border); font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
+
+/* Table */
+.k-table-wrap { max-width: 100%; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+.k-table { width: 100%; border-collapse: collapse; font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
+.k-table th { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); background: var(--green-50); color: var(--muted); font: var(--weight-strong) var(--text-xs)/var(--lh-xs) var(--font-sans); }
+.k-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
+.k-table tbody tr:last-child td { border-bottom: 0; }
+.k-table tr.k-selected td { background: var(--green-100); }
+.k-table tr.k-selected td:first-child { box-shadow: inset 3px 0 0 var(--green-500); }
+
+/* Badge: a word and a shape, never colour alone */
+.k-badge { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--green-900); font: var(--weight-strong) var(--text-xs)/var(--lh-xs) var(--font-sans); white-space: nowrap; }
+.k-badge-success { background: var(--green-100); border-color: var(--green-700); }
+.k-badge-warning { background: var(--warning-tint); border-color: var(--warning); color: var(--warning); }
+.k-badge-danger { background: var(--danger-tint); border-color: var(--danger); color: var(--danger); }
+
+/* Empty state */
+.k-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-5); color: var(--muted); font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
+.k-empty p { margin: 0; }
+
+/* Help */
+.k-help { position: relative; display: inline-block; }
+.k-help-btn { width: var(--target-min); height: var(--target-min); padding: 0; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); color: var(--green-900); font: var(--weight-strong) var(--text-xs)/1 var(--font-sans); cursor: pointer; }
+.k-help-btn:hover { border-color: var(--green-700); }
+.k-popover { position: absolute; z-index: 20; top: calc(100% + var(--space-1)); left: 0; width: max-content; max-width: min(320px, 80vw); padding: var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-panel); background: var(--surface); color: var(--green-900); box-shadow: 0 4px 16px color-mix(in srgb, var(--green-900) 18%, transparent); font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
+
+@media (prefers-reduced-motion: reduce) { .k-btn { transition: none; } }
