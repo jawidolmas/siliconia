@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import type { SimEvent } from "../../engine/types";
 import { key, GOALS, type BuilderState } from "./engine";
-import { addPart, BOARD_H, BOARD_W, connect, disconnect, EMPTY, KINDS, movePart, normalise, partName, removePart, SHAPES, toggle, type Board, type Kind, type Part, type Pin } from "./model";
+import { addPart, BOARD_H, BOARD_W, connect, disconnect, EMPTY, KINDS, movePart, normalise, partName, removePart, replacePart, replacements, SHAPES, toggle, type Board, type Kind, type Part, type Pin } from "./model";
 import { PartSymbol } from "./shapes";
 import "../logic/logic.css";
 import "./builder.css";
@@ -103,6 +103,9 @@ export function BuilderCanvas({ state, events, config, setConfig }: { state: Bui
     setSel(null);
   };
 
+  const picked = sel && "part" in sel ? board.parts.find((p) => p.id === sel.part) : undefined;
+  const options = picked ? replacements(picked.kind) : [];
+
   const finishWire = (from: End, to: End) => {
     if (from.out === to.out) return;
     const [a, b] = from.out ? [from, to] : [to, from];
@@ -164,6 +167,14 @@ export function BuilderCanvas({ state, events, config, setConfig }: { state: Bui
         <strong>{state.verdict}</strong>
       </div>
       <p className="bd-help">{goal ? `${goal.text} ` : ""}Drag parts onto the board. Drag pin to pin to wire. Click a switch to flip it. Delete key removes the selection.</p>
+      <div className="bd-replace" aria-live="polite">
+        {!picked ? "Select a gate to replace it." : options.length === 0 ? `${partName(board, picked)} cannot be replaced: no other part has the same pins.` : (
+          <>
+            Replace {partName(board, picked)} with
+            {options.map((k) => <button key={k} onClick={() => save(replacePart(board, picked.id, k))}>{SHAPES[k].name}</button>)}
+          </>
+        )}
+      </div>
       {board.trace && <p className="bd-trace" aria-live="polite"><strong>Step {state.cycle}.</strong> {events.length ? events.map((e) => e.detail).join("; ") : "Switches drive their wires. Press Step to move the signal one gate."}</p>}
       <div className="bd-main">
         <div className="bd-palette" aria-label="Parts">
