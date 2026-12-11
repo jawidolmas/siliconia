@@ -37,3 +37,5 @@
 .bd-bit { font: 600 11px var(--mono); fill: var(--muted); }
 .bd-part.fresh .bd-frame { stroke: var(--signal); stroke-width: 2.5; }
 .bd-trace { margin: 0; font-size: 14px; }
+.bd-replace { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 32px; font-size: 13px; }
+.bd-replace button { padding: 3px 10px; }
