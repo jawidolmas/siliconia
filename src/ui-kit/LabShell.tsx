@@ -35,7 +35,7 @@ export function LabShell({ lab }: { lab: LabDefinition<any, any> }) {
       <ControlBar runner={runner} />
       <div className="lab-grid">
         <section className="canvas" aria-label="Visual canvas">
-          <Canvas state={s.frame.state} events={s.frame.events} states={states} />
+          <Canvas state={s.frame.state} events={s.frame.events} states={states} config={config} setConfig={setConfig} />
         </section>
         <Inspector rows={lab.engine.inspect(s.frame.state)} />
         <Timeline runner={runner} />
