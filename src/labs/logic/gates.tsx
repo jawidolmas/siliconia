@@ -16,7 +16,16 @@ function backCurveX(f: number, h: number): number {
 }
 
 /** IEEE-style gate symbol drawn in a box of NODE_W wide and `h` tall. The caller positions it. */
-export function GateSymbol({ type, h, pins, on }: { type: GateType; h: number; pins: number; on: boolean }) {
+export function GateSymbol({ type, h, pins, on, size }: { type: GateType; h: number; pins: number; on: boolean; size?: number }) {
+  if (type === "LUT") {
+    return (
+      <g className={on ? "lg-gate lg-gate-on" : "lg-gate"}>
+        <rect x={0} y={0} width={BODY} height={h} rx={4} className="lg-body" />
+        <text x={BODY / 2} y={h / 2 + 4} textAnchor="middle" className="lg-lut-text">LUT{size ?? pins}</text>
+        <line x1={BODY} x2={NODE_W} y1={h / 2} y2={h / 2} className="lg-lead" />
+      </g>
+    );
+  }
   const base = type === "AND" || type === "NAND" ? "AND" : type === "NOT" ? "NOT" : "OR";
   const xor = type === "XOR" || type === "XNOR";
   const bubble = BUBBLE.has(type);
