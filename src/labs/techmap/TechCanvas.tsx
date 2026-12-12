@@ -1,6 +1,8 @@
 import type { SimEvent } from "../../engine/types";
+import { Legend } from "../logic/Legend";
 import { LogicCanvas } from "../logic/LogicCanvas";
 import { TECHS } from "../logic/techmap";
+import { TruthTable } from "../logic/TruthTable";
 import "./techmap.css";
 import type { TechState } from "./engine";
 
@@ -16,7 +18,11 @@ export function TechCanvas({ state, states }: { state: TechState; events?: SimEv
           ? `✓ ${tech?.short ?? state.tech}: ${row.gates} ${row.gates === 1 ? "cell" : "cells"}, ${row.depth} ${row.depth === 1 ? "level" : "levels"} deep. Checked against the original function on all ${rows} input rows.`
           : "✗ This mapping does not match the original function."}
       </p>
-      <LogicCanvas state={state} states={states} />
+      <div className="lg-scroll">
+        <LogicCanvas state={state} inline />
+      </div>
+      <Legend />
+      <TruthTable state={state} states={states} />
       <div className="lg-table-wrap">
         <table className="lg-table tm-table">
           <caption>Same function, every technology. Counted from each mapped netlist. These are cell counts, not silicon area, power or speed.</caption>
