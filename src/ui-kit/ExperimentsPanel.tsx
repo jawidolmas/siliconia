@@ -10,10 +10,12 @@ interface Props<C> {
   /** Called with a checked config. The lab should apply it and reset its controls. */
   onLoad: (c: C) => void;
   store?: ProgressStore;
+  /** `menu` shows the contents without the collapsible box, for use inside a popover. */
+  variant?: "box" | "menu";
 }
 
 /** Save the lab's current configuration under a name and load it again later. Stored in this browser only. */
-export function ExperimentsPanel<C>({ labId, labTitle, defaults, config, onLoad, store = defaultStore }: Props<C>) {
+export function ExperimentsPanel<C>({ labId, labTitle, defaults, config, onLoad, store = defaultStore, variant = "box" }: Props<C>) {
   const [all, setAll] = useState<Experiment[]>([]);
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
@@ -33,9 +35,8 @@ export function ExperimentsPanel<C>({ labId, labTitle, defaults, config, onLoad,
   };
   const remove = async (id: string) => { await store.deleteExperiment(id); await refresh(); };
 
-  return (
-    <details className="panel experiments">
-      <summary>Saved experiments ({mine.length})</summary>
+  const body = (
+    <>
       <div className="save-row">
         <input type="text" value={name} maxLength={MAX_EXPERIMENT_NAME} placeholder="Name this setup" aria-label="Experiment name" onChange={(e) => setName(e.target.value)} />
         <button onClick={save}>Save current setup</button>
@@ -53,6 +54,9 @@ export function ExperimentsPanel<C>({ labId, labTitle, defaults, config, onLoad,
           ))}
         </ul>
       )}
-    </details>
+    </>
   );
+  return variant === "menu"
+    ? <div className="experiments experiments-menu">{body}</div>
+    : <details className="panel experiments"><summary>Saved experiments ({mine.length})</summary>{body}</details>;
 }
