@@ -1,23 +1,42 @@
 /* Siliconia design tokens (docs/UI_DESIGN.md section 3).
    This is the only file that may contain raw colour values. Everything else uses these variables. */
 :root {
-  /* Colour: Pistachio */
-  --green-900: #1B3B1A; /* text, top bar */
-  --green-700: #2E5D2C; /* primary button, links, HIGH wire */
-  --green-500: #5B8F43; /* focus ring, selection, icons, large text. Never small text. */
-  --green-300: #8FCF6A; /* highlight on dark surfaces only */
-  --green-100: #C7E9A5; /* selected row, active step, lit gate. Fill only. */
-  --green-50: #F3FBE6;  /* app background */
-  --surface: #FFFFFF;   /* panels, canvas */
-  --muted: #4F5E4B;     /* secondary text, unknown signal */
-  --border-strong: #78866F; /* inputs, buttons, LOW wire */
-  --border: #D5E3C8;    /* dividers only */
+  /* Colour: ground and brand. White page, ink type, one green accent, mint for selection.
+     Green is an accent, not a ground: about one use a screen. */
+  --surface: #FFFFFF;   /* page, panels, canvas. Pure white, never off-white. */
+  --ink: #000000;       /* text, strokes, OFF wires, dark sections */
+  --brand: #118D4F;     /* Brand Color: the one accent (primary button, focus ring, pass marks). Not body text. */
+  --mint: #4DEA9C;      /* selection and highlight; accents on ink. Fill only on white. */
+  --muted: #52575A;     /* secondary text, unknown signal */
+  --border-strong: #80868A; /* inputs, buttons, LOW wire */
+  --border: #DDE0E2;    /* dividers only */
   --danger: #B3261E;    /* wrong answer, injected fault */
   --warning: #8A5A00;   /* hazard, stall */
 
+  /* Colour: flow. Physical colours for what moves through the hardware. Not limited to the brand green. */
+  --hot: #F25C00;           /* HIGH wire, driven net: hot orange. OFF wires are --ink. */
+  --hot-glow: #FF8A2B;      /* halo and fill for HIGH inputs. Fill only. */
+  --flow-1: #003E5C;        /* electric flow, darkest */
+  --flow-2: #007EA7;        /* gate outline when HIGH, labels on flow fills */
+  --flow-3: #00C2FF;        /* travelling pulse ("bump") on a wire that went HIGH */
+  --flow-4: #7BEFFF;        /* gate fill when HIGH */
+  --flow-5: #E6FCFF;        /* palest flow tint */
+  --energy: #B87A00;        /* energised part: active block, lit lamp outline */
+  --energy-glow: #F6C945;   /* energised part fill, glow. Fill only. */
+  --heat-1: #2F6DB5;        /* heat ramp, coolest */
+  --heat-2: #1F8A8A;
+  --heat-3: var(--energy);
+  --heat-4: #D2611A;
+  --heat-5: #C2341C;        /* hottest. Always paired with a number or the word, never alone. */
+
   /* Tints derived from the palette, for fills behind text */
   --danger-tint: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  --mint-tint: color-mix(in srgb, var(--mint) 22%, var(--surface)); /* selected row, active step */
+  --wash: color-mix(in srgb, var(--ink) 4%, var(--surface));        /* table heads, code blocks, idle parts */
   --warning-tint: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  --hot-tint: color-mix(in srgb, var(--hot) 14%, var(--surface));
+  --flow-tint: color-mix(in srgb, var(--flow-4) 40%, var(--surface));
+  --energy-tint: color-mix(in srgb, var(--energy-glow) 35%, var(--surface));
 
   /* Type */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
