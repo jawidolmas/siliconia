@@ -12,6 +12,7 @@ const ram = labs.find((l) => l.id === "ram")!;
 const cache = labs.find((l) => l.id === "cache")!;
 const logic = labs.find((l) => l.id === "logic")!;
 const seq = labs.find((l) => l.id === "sequential")!;
+const tech = labs.find((l) => l.id === "techmap")!;
 const el = (tagName: string, role?: string) => ({ tagName, getAttribute: (n: string) => (n === "role" ? role ?? null : null) });
 
 describe("shortcuts", () => {
@@ -128,6 +129,13 @@ describe("workspace", () => {
     expect(seq.Controls).toBeUndefined();
     const m = html(<Workspace lab={seq} picker={null} />);
     for (const w of ["Element", "Examples", "Waveforms", 'role="switch"']) expect(m).toContain(w);
+  });
+  it("is used by the technology mapping lab: function and target in setup, verdict and cost comparison in the dock", () => {
+    expect(usesWorkspace(tech)).toBe(true);
+    expect(tech.Controls).toBeUndefined();
+    const m = html(<Workspace lab={tech} picker={null} />);
+    for (const w of ["Function", "Target technology", "NAND only", "Sweep order", "Inject fault on", "Cost comparison", "Truth table", "Matches original", "Checked against the original function"]) expect(m).toContain(w);
+    expect(m).not.toContain("tm-bad");
   });
   it("renders toolbar, setup, canvas, event line, dock and inspector tabs", () => {
     const m = html(<Workspace lab={cpu} picker={<span>picker</span>} />);
