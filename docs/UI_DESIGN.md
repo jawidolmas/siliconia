@@ -1,6 +1,6 @@
 # Siliconia UI design
 
-Status: proposed. Audited against commit `b0afd05` on 11 December 2026.
+Status: proposed. Audited against commit `b0afd05` on 11 December 2026. Section 3 revised 12 December 2026: white page, ink type, one green accent (Brand Color `#118D4F`), mint for selection, flow colours added. Visual direction: graphify.com.
 
 One sentence: **the simulation gets the screen; everything else gets out of its way.**
 
@@ -35,38 +35,81 @@ Measured on a 1536×740 viewport unless noted.
 
 All CSS uses these variables. No raw hex outside `tokens.css`.
 
-### 3.1 Colour: Pistachio
+### 3.1 Colour: ground and brand
+
+Direction: white page, black type, **one green**, used sparingly. Reference: graphify.com and its brand page. Green is an accent, not a ground: **about one use a screen**.
+
+**Siliconia Brand Color: `#118D4F`** (`--brand`). Mint (`--mint`) marks selection and highlights.
 
 | Token | Value | Use | Contrast on white |
 |---|---|---|---|
-| `--green-900` | `#1B3B1A` | Text, top bar | 12.5 |
-| `--green-700` | `#2E5D2C` | Primary button, links, HIGH wire | 7.7 |
-| `--green-500` | `#5B8F43` | Focus ring, selection, icons, large text | 3.9 |
-| `--green-300` | `#8FCF6A` | Highlight on dark surfaces only | 1.9 |
-| `--green-100` | `#C7E9A5` | Selected row, active step, lit gate | 1.3 (fill only) |
-| `--green-50` | `#F3FBE6` | App background | fill only |
-| `--surface` | `#FFFFFF` | Panels, canvas | |
-| `--muted` | `#4F5E4B` | Secondary text, unknown signal | 6.9 |
-| `--border-strong` | `#78866F` | Inputs, buttons, LOW wire | 3.9 |
-| `--border` | `#D5E3C8` | Dividers only | decorative |
+| `--surface` | `#FFFFFF` | Page, panels, canvas. Pure white, never off-white | |
+| `--ink` | `#000000` | All text, strokes, OFF wires, the ground of a dark section | 21 |
+| `--brand` | `#118D4F` | The one accent: primary button, focus ring, pass marks, logo mark. White text on it is 4.3:1, so button labels are 600 weight and 14 px or larger. Never body text | 4.3 |
+| `--mint` | `#4DEA9C` | Selection and highlight, accents on ink. Fill only on white | 1.6 |
+| `--mint-tint` | 22% mint on white | Selected row, active step | fill only |
+| `--wash` | 4% ink on white | Table heads, code blocks, idle parts | fill only |
+| `--muted` | `#52575A` | Secondary text, unknown signal | 7.3 |
+| `--border-strong` | `#80868A` | Inputs, buttons | 3.7 |
+| `--border` | `#DDE0E2` | Dividers only | decorative |
 | `--danger` | `#B3261E` | Wrong answer, injected fault | 6.5 |
 | `--warning` | `#8A5A00` | Hazard, stall | 5.9 |
 
-Red and amber are the only colours outside the palette. They carry meaning that green cannot.
+Rules:
 
-Rules: text needs 4.5:1 (large text 3:1); controls and graphics need 3:1 (WCAG 2.2 AA). `--green-500` is never small text. `--green-300` never sits on a light surface.
+- One filled green button per screen. Every other button is outlined in ink.
+- The top bar is white with a hairline. No green fill behind chrome.
+- Links and labels are ink. Green is never text colour on white.
+- Mint on ink is the highlight on dark sections (landing hero).
+- Text needs 4.5:1 (large text 3:1); controls and graphics need 3:1 (WCAG 2.2 AA).
 
-### 3.2 Signals (same in every lab)
+### 3.2 Colour: flow
 
-| State | Wire | Label |
-|---|---|---|
-| HIGH | `--green-700`, 3.5 px, solid | `1` |
-| LOW | `--border-strong`, 2 px, solid | `0` |
-| Unknown | `--muted`, 2 px, dashed | `?` |
-| Fault | `--danger`, 3 px, solid | `✕` |
-| Just changed | `--green-500` outline on the part | event text |
+Brand colour is identity. **Colour inside a simulation describes physics**, so it is chosen to look like the real thing and is shared by every lab.
 
-### 3.3 Type
+| Token | Value | Looks like | Use | Contrast on white |
+|---|---|---|---|---|
+| `--ink` | `#000000` | Dead copper | OFF (LOW) wire | 21 |
+| `--hot` | `#F25C00` | Hot conductor | HIGH wire, driven net, junction | 3.3 |
+| `--hot-glow` | `#FF8A2B` | Glow | HIGH input and toggle fill. Fill only | 2.4 |
+| `--flow-1` | `#003E5C` | Deep current | Gate outline when HIGH, HIGH label | 11.4 |
+| `--flow-2` | `#007EA7` | Current | Pulse for a wire that fell to OFF, selected row outline | 4.6 |
+| `--flow-3` | `#00C2FF` | Spark | Pulse ("bump") travelling along a wire that rose to HIGH | 2.1 |
+| `--flow-4` | `#7BEFFF` | Glow | Gate fill when HIGH. Fill only | 1.4 |
+| `--flow-5` | `#E6FCFF` | Haze | Palest flow tint. Fill only | 1.1 |
+| `--energy` | `#B87A00` | Energised metal | Active block outline, lit lamp outline | 3.6 |
+| `--energy-glow` | `#F6C945` | Glow | Active block fill, lit lamp. Fill only | 1.6 |
+| `--heat-1` to `--heat-5` | `#2F6DB5`, `#1F8A8A`, `#B87A00`, `#D2611A`, `#C2341C` | Cold to very hot | Activity and power ramp | 3.6 to 5.5 |
+
+The `--flow` ramp is `#003E5C`, `#007EA7`, `#00C2FF`, `#7BEFFF`, `#E6FCFF`.
+
+Where each is used:
+
+| Area | Flow colour |
+|---|---|
+| Logic, latches, builder | Wires: OFF black, HIGH orange. Gates: HIGH cyan fill with a `HIGH` tag, OFF plain with an `OFF` tag. A change sends a cyan pulse along the wire. Lamps light `--energy-glow` |
+| CPU datapath | Active wires `--hot`, idle wires black; active units `--energy`; activity and power on the `--heat` ramp |
+| Pipeline, cache, RAM | Active stage, set or row `--energy`; utilisation and hot spots on the `--heat` ramp |
+
+Rules:
+
+- A heat colour always comes with a number or label. The ramp has five steps and is never the only signal.
+- State is never colour alone: a HIGH gate says `HIGH`, an OFF gate says `OFF`, and wires also differ in thickness.
+- `--heat-5` is close to `--danger`. Faults always add `✕` and a word, so the two are never confused.
+- New physical quantities (clock, data bus, memory) get their own token here before any lab uses them. No raw hex in labs.
+- Brand green is not used for flow. A green wire means nothing.
+
+### 3.3 Signals (same in every lab)
+
+| State | Wire | Gate or part | Label |
+|---|---|---|---|
+| HIGH | `--hot`, 3.5 px, solid | `--flow-4` fill, `--flow-1` outline | `1`, `HIGH` |
+| LOW | `--ink`, 2 px, solid | white | `0`, `OFF` |
+| Unknown | `--muted`, 2 px, dashed | dashed outline | `?` |
+| Fault | `--danger`, 3 px, solid | `--danger` outline | `✕` |
+| Just changed | cyan pulse along the wire | `--brand` outline on the part | event text |
+
+### 3.4 Type
 
 System sans for UI. System mono only for code, addresses and signal values.
 
@@ -80,7 +123,7 @@ System sans for UI. System mono only for code, addresses and signal values.
 
 Weights: 400 and 600. Sentence case. No all-caps labels.
 
-### 3.4 Space, shape, motion
+### 3.5 Space, shape, motion
 
 - Spacing: 4, 8, 12, 16, 24, 32.
 - Radius: 6 px controls, 10 px panels. Nothing else.
@@ -90,7 +133,7 @@ Weights: 400 and 600. Sentence case. No all-caps labels.
 
 ## 4. App shell
 
-One top bar, 48 px. No left rail.
+One top bar, 48 px, white with a hairline. No left rail.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -190,7 +233,7 @@ The engine stays the only source of truth, as in the roadmap.
 ## 7. Pages
 
 ### Landing
-Headline, one sentence, one button, one live simulator. Dark `--green-900` hero with `--green-300` accent.
+Headline, one sentence, one button, one live simulator. Dark `--ink` hero with `--mint` accent.
 
 ### Home
 Fits 1366×768 without scrolling. Max width 1200 px, centred. At most 80 words.
@@ -238,7 +281,7 @@ Two columns: question and program left; answer, check, result and hints right. R
 
 Each stage ships alone and keeps tests green.
 
-1. `tokens.css` with Pistachio; replace raw colours. No layout change.
+1. `tokens.css` with white ground, ink, Brand Color, mint and flow colours; replace raw colours. No layout change.
 2. Shared components in `ui-kit/`.
 3. Top bar and URLs; remove both sidebars.
 4. Lab workspace with **CPU only** as the reference (roadmap: ship CPU first).
@@ -255,7 +298,7 @@ Do not start stage 5 until five students can use the CPU lab without help.
 - [ ] No sideways scroll at 390, 1366 and 1920 px
 - [ ] Lab page does not scroll at 1366×768
 - [ ] Every action works by keyboard with visible focus
-- [ ] Signals readable in greyscale
+- [ ] Signals readable in greyscale (shape, line style and label, not hue)
 - [ ] One primary button per screen
 - [ ] Screenshots of each page reviewed before merge
 
