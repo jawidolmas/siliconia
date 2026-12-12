@@ -101,7 +101,7 @@ export function Workspace({ lab, picker }: { lab: LabDefinition<any, any>; picke
             </Viewport>
           </section>
           <p className="ws-event" aria-live="polite" title={line}>{line}</p>
-          {DockSlot && <Dock title={DockSlot.title} height={DockSlot.height}><DockSlot.View state={s.frame.state} events={events} states={states} config={config} /></Dock>}
+          {DockSlot && <Dock title={DockSlot.title} height={DockSlot.height}><DockSlot.View state={s.frame.state} events={events} states={states} config={config} setConfig={setConfig} /></Dock>}
         </div>
         {inspectorOpen && (
           <aside className="ws-inspector" aria-label="Inspector">
