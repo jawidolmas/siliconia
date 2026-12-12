@@ -79,11 +79,6 @@ select { font: inherit; padding: 5px 8px; border: 1px solid var(--border-strong)
 
 .listing.scroll { max-height: 190px; overflow: auto; }
 .note { margin: 0; color: var(--muted); font-size: 13px; max-width: 80ch; }
-.lost { fill: var(--danger); }
-.agebox { fill: var(--wash); stroke: var(--border); }
-.agebar { fill: var(--ink); }
-.agebar-warn { fill: var(--warning); }
-.agebar-lost { fill: var(--danger); }
 
 .addrbar { display: flex; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); }
 .seg { border: 1px solid var(--border); border-radius: 4px; background: var(--surface); padding: 6px 12px; text-align: center; font-size: 15px; letter-spacing: .5px; }
