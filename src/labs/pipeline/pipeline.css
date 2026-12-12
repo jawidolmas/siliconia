@@ -26,9 +26,7 @@
 .pipe-diagram .tag { color: var(--danger); font-size: 11px; }
 .pipe-diagram .quiet, .pipe-legend, .pipe-note { color: var(--muted); font-size: 12px; }
 .pipe-legend, .pipe-note { margin: 0; }
-.cmp { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; background: var(--surface); }
-.cmp summary { cursor: pointer; font-weight: 600; }
-.cmp[open] summary { margin-bottom: 8px; }
+.cmp { padding-top: 4px; }
 .cmp-setup { display: flex; gap: 14px; align-items: center; border: 1px solid var(--border); border-radius: 4px; padding: 4px 10px 6px; }
 .cmp-setup legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
 .cmp-setup label { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
