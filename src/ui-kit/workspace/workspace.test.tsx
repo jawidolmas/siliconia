@@ -1,0 +1,97 @@
+import { renderToStaticMarkup as html } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { labs, usesWorkspace } from "../../labs/registry";
+import { clampDock, DOCK_MIN } from "./dockMath";
+import { shortcutFor } from "./shortcuts";
+import { clampView, FIT, MAX_SCALE, MIN_SCALE, panBy, zoomAbout } from "./viewMath";
+import { Workspace } from "./Workspace";
+
+const cpu = labs.find((l) => l.id === "cpu")!;
+const el = (tagName: string, role?: string) => ({ tagName, getAttribute: (n: string) => (n === "role" ? role ?? null : null) });
+
+describe("shortcuts", () => {
+  it("maps the four keys", () => {
+    expect(shortcutFor({ key: " ", target: el("BODY") })).toBe("toggle");
+    expect(shortcutFor({ key: "ArrowRight", target: el("DIV") })).toBe("step");
+    expect(shortcutFor({ key: "ArrowLeft", target: el("DIV") })).toBe("back");
+    expect(shortcutFor({ key: "r", target: el("DIV") })).toBe("reset");
+    expect(shortcutFor({ key: "R" })).toBe("reset");
+  });
+  it("leaves keys alone while typing", () => {
+    for (const tag of ["INPUT", "TEXTAREA", "SELECT"]) for (const key of [" ", "ArrowLeft", "r"]) expect(shortcutFor({ key, target: el(tag) })).toBeNull();
+    expect(shortcutFor({ key: "r", target: { tagName: "DIV", isContentEditable: true } })).toBeNull();
+  });
+  it("lets buttons keep Space and tab lists and the dock keep the arrows", () => {
+    expect(shortcutFor({ key: " ", target: el("BUTTON") })).toBeNull();
+    expect(shortcutFor({ key: " ", target: el("A") })).toBeNull();
+    expect(shortcutFor({ key: "ArrowRight", target: el("BUTTON", "tab") })).toBeNull();
+    expect(shortcutFor({ key: "ArrowUp", target: el("DIV", "separator") })).toBeNull();
+    expect(shortcutFor({ key: "ArrowLeft", target: el("DIV", "separator") })).toBeNull();
+    expect(shortcutFor({ key: "ArrowRight", target: el("BUTTON") })).toBe("step");
+  });
+  it("ignores browser shortcuts and other keys", () => {
+    expect(shortcutFor({ key: "r", ctrlKey: true })).toBeNull();
+    expect(shortcutFor({ key: "r", metaKey: true })).toBeNull();
+    expect(shortcutFor({ key: "a" })).toBeNull();
+  });
+});
+
+describe("zoom and pan", () => {
+  const W = 800, H = 400;
+  it("keeps the point under the cursor fixed", () => {
+    const v = zoomAbout(FIT, 2, 200, 100, W, H);
+    expect(v.scale).toBe(2);
+    // the content point that was under (200,100) is still under it
+    expect((200 - v.x) / v.scale).toBeCloseTo(200);
+    expect((100 - v.y) / v.scale).toBeCloseTo(100);
+  });
+  it("limits zoom", () => {
+    expect(zoomAbout(FIT, 100, 0, 0, W, H).scale).toBe(MAX_SCALE);
+    expect(zoomAbout(FIT, 0.001, 0, 0, W, H).scale).toBe(MIN_SCALE);
+  });
+  it("cannot drag the content out of sight", () => {
+    const zoomed = { scale: 2, x: 0, y: 0 };
+    expect(panBy(zoomed, 500, 500, W, H)).toEqual({ scale: 2, x: 0, y: 0 });
+    expect(panBy(zoomed, -5000, -5000, W, H)).toEqual({ scale: 2, x: -W, y: -H });
+    expect(clampView({ scale: 1, x: 90, y: -90 }, W, H)).toEqual(FIT);
+  });
+});
+
+describe("dock height", () => {
+  it("stays between the minimum and 60% of the room", () => {
+    expect(clampDock(10, 700)).toBe(DOCK_MIN);
+    expect(clampDock(900, 700)).toBe(420);
+    expect(clampDock(200, 700)).toBe(200);
+    expect(clampDock(200, 50)).toBe(DOCK_MIN);
+  });
+});
+
+describe("workspace", () => {
+  it("is used by the CPU lab, which supplies setup, canvas and dock", () => {
+    expect(usesWorkspace(cpu)).toBe(true);
+    expect(cpu.Controls).toBeUndefined();
+    expect(cpu.Dock?.title).toBe("Program listing");
+  });
+  it("renders toolbar, setup, canvas, event line, dock and inspector tabs", () => {
+    const m = html(<Workspace lab={cpu} picker={<span>picker</span>} />);
+    expect(m).toContain('aria-label="Lab controls"');
+    expect(m).toContain('aria-label="Setup"');
+    expect(m).toContain('aria-label="Visual canvas"');
+    expect(m).toContain("Program listing");
+    expect(m).toContain('aria-label="Inspector"');
+    for (const t of ["State", "Events", "Explain"]) expect(m).toContain(t);
+    expect(m).toContain("Nothing has run yet");
+    for (const b of ["Restart (R)", "Step back (Left arrow)", "Play (Space)", "Step (Right arrow)"]) expect(m).toContain(`aria-label="${b}"`);
+    expect(m).toContain("Cycle-accurate model");
+  });
+  it("has exactly one primary button in the toolbar", () => {
+    const bar = html(<Workspace lab={cpu} picker={null} />).split('class="ws-body"')[0];
+    expect(bar.match(/k-btn-primary/g)).toHaveLength(1);
+  });
+  it("puts the assembly error beside the program field, not on the canvas", () => {
+    const lab = { ...cpu, defaultConfig: { source: "frobnicate x1", fault: "none" } };
+    const m = html(<Workspace lab={lab} picker={null} />);
+    expect(m).toContain("ws-field-error");
+    expect(m).toContain('role="alert"');
+  });
+});
