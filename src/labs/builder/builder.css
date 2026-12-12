@@ -1,41 +1,42 @@
 .lab-grid:has(.bd) { grid-template-columns: minmax(0, 1fr); }
 .canvas:has(.bd) { display: block; background-image: none; }
-.bd { width: 100%; justify-self: stretch; min-width: 0; --lg-hi: var(--green-700); display: flex; flex-direction: column; gap: 10px; user-select: none; }
+.bd { width: 100%; justify-self: stretch; min-width: 0; --lg-hi: var(--hot); --lg-lo: var(--ink); display: flex; flex-direction: column; gap: 10px; user-select: none; }
 .bd-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .bd-help { margin: 0; color: var(--muted); font-size: 13px; }
 .bd-main { display: flex; flex-direction: column; gap: 10px; }
 .bd-palette { display: flex; flex-wrap: wrap; gap: 6px; }
 .bd-palette button { min-width: 66px; justify-content: space-between; display: flex; flex-direction: column; align-items: center; padding: 6px 2px; font-size: 11px; cursor: grab; touch-action: none; }
 .bd-palette svg { width: 44px; height: 34px; pointer-events: none; }
-.bd-board { width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--green-50); touch-action: none; }
+.bd-board { width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--wash); touch-action: none; }
 .bd-dot { fill: var(--border); }
 .bd-part { cursor: move; }
 .bd-frame { fill: transparent; stroke: none; }
-.bd-part.sel .bd-frame { stroke: var(--green-500); stroke-dasharray: 4 3; }
-.bd-block, .bd-switch, .bd-lamp { fill: var(--surface); stroke: var(--green-900); stroke-width: 2; }
-.bd-switch.on, .bd-lamp.on { fill: var(--green-100); }
-.bd-value { font: 600 15px var(--font-mono); fill: var(--green-900); }
-.bd-name { font: 600 11px var(--font-mono); fill: var(--green-900); }
+.bd-part.sel .bd-frame { stroke: var(--brand); stroke-dasharray: 4 3; }
+.bd-block, .bd-switch, .bd-lamp { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+.bd-switch.on { fill: var(--mint-tint); }
+.bd-lamp.on { fill: var(--energy-glow); stroke: var(--energy); }
+.bd-value { font: 600 15px var(--font-mono); fill: var(--ink); }
+.bd-name { font: 600 11px var(--font-mono); fill: var(--ink); }
 .bd-wire { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; }
-.bd-wire.hi { stroke: var(--green-700); stroke-width: 3.5; }
-.bd-wire.lo { stroke: var(--border-strong); stroke-width: 2; }
+.bd-wire.hi { stroke: var(--hot); stroke-width: 3.5; }
+.bd-wire.lo { stroke: var(--ink); stroke-width: 2; }
 .bd-wire.x, .bd-wire.pending { stroke-dasharray: 6 4; }
-.bd-wire.sel { stroke: var(--green-500); stroke-width: 4; }
+.bd-wire.sel { stroke: var(--brand); stroke-width: 4; }
 .bd-wire.pending { pointer-events: none; }
 .bd-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
-.bd-ghost { position: fixed; z-index: 50; transform: translate(-50%, -50%); pointer-events: none; padding: 6px 10px; background: var(--surface); border: 1px dashed var(--green-900); border-radius: 4px; }
+.bd-ghost { position: fixed; z-index: 50; transform: translate(-50%, -50%); pointer-events: none; padding: 6px 10px; background: var(--surface); border: 1px dashed var(--ink); border-radius: 4px; }
 .bd-table { border-collapse: collapse; font: 13px var(--font-mono); align-self: start; }
 .bd-table th, .bd-table td { border: 1px solid var(--border); padding: 2px 12px; text-align: center; }
 .bd-table td.out { font-weight: 600; }
-.bd-table tr.now { background: var(--green-100); }
+.bd-table tr.now { background: var(--mint-tint); }
 .bd-pin { fill: var(--muted); stroke: none; cursor: crosshair; }
 .bd-pin.used { fill: transparent; }
-.bd-pin:hover, .bd-board.wiring .bd-pin:not(.used) { fill: var(--green-500); }
+.bd-pin:hover, .bd-board.wiring .bd-pin:not(.used) { fill: var(--brand); }
 .bd-joint { fill: var(--muted); }
-.bd-joint.hi { fill: var(--green-700); }
-.bd-joint.lo { fill: var(--border-strong); }
+.bd-joint.hi { fill: var(--hot); }
+.bd-joint.lo { fill: var(--ink); }
 .bd-bit { font: 600 11px var(--font-mono); fill: var(--muted); }
-.bd-part.fresh .bd-frame { stroke: var(--green-500); stroke-width: 2.5; }
+.bd-part.fresh .bd-frame { stroke: var(--brand); stroke-width: 2.5; }
 .bd-trace { margin: 0; font-size: 14px; }
 .bd-replace { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 32px; font-size: 13px; }
 .bd-replace button { padding: 3px 10px; }
