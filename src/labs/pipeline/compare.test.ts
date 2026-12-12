@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compare, summarise, type Setup } from "./compare";
-import { PIPELINE_SAMPLE } from "./PipelineControls";
+import { PIPELINE_SAMPLE } from "./PipelineSetup";
 
 const FWD: Setup = { forwarding: true, branch: "not-taken" };
 const SLOW: Setup = { forwarding: false, branch: "stall" };
