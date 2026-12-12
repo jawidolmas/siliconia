@@ -1,0 +1,15 @@
+.ram .wordline, .ram .bitline { stroke-width: 1; opacity: .35; }
+.ram .wire-on { stroke-width: 3.5; }
+.ram-cell { fill: var(--surface); stroke: var(--ink); stroke-width: 1; }
+.ram-cell-on { fill: var(--energy-tint); stroke: var(--energy); stroke-width: 2.5; }
+.ram-cell-lost { fill: var(--danger-tint); stroke: var(--danger); stroke-dasharray: 4 3; }
+.ram .lost { fill: var(--danger); }
+.agebox { fill: var(--wash); stroke: var(--border); }
+.agebar { fill: var(--ink); }
+.agebar-warn { fill: var(--warning); }
+.agebar-lost { fill: var(--danger); }
+.ram-log { width: 100%; border-collapse: collapse; font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
+.ram-log th, .ram-log td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); text-align: left; }
+.ram-log thead th { color: var(--muted); font-weight: var(--weight-strong); }
+.ram-log tr[aria-current] { background: var(--mint-tint); }
+.ram-log .bad { color: var(--danger); font-weight: var(--weight-strong); }
