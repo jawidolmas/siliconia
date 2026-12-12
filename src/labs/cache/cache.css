@@ -1,0 +1,13 @@
+.cache-set { fill: var(--energy-tint); stroke: var(--energy); stroke-width: 2.5; }
+.cache-way { fill: var(--surface); stroke: var(--ink); stroke-width: 1; }
+.cache-empty { stroke: var(--border-strong); stroke-dasharray: 5 4; }
+.cache .cache-hit { fill: var(--mint-tint); stroke: var(--brand); stroke-width: 3; stroke-dasharray: none; }
+.cache .cache-fill { fill: var(--surface); stroke: var(--hot); stroke-width: 3; stroke-dasharray: none; }
+.cache .cache-miss { fill: var(--danger-tint); stroke: var(--danger); stroke-width: 3; stroke-dasharray: 5 4; }
+.cache-totals { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0 0 var(--space-2); }
+.cache-totals dt { color: var(--muted); font-size: var(--text-xs); }
+.cache-totals dd { margin: 0; font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-mono); }
+.cache-log { width: 100%; margin-bottom: var(--space-2); border-collapse: collapse; font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
+.cache-log th, .cache-log td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); text-align: left; }
+.cache-log thead th { color: var(--muted); font-weight: var(--weight-strong); }
+.cache-log tr[aria-current] { background: var(--mint-tint); }
