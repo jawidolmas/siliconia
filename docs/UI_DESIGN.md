@@ -190,6 +190,7 @@ The most important screen. It fills the viewport (`100dvh − 48px`). **The page
 ```
 
 - Setup and inspector collapse. Dock is collapsible and resizable.
+- A lab whose table can grow tall or wide has no dock. Its table is the first inspector tab (`Side` slot), so the canvas keeps the full height.
 - Lab description moves into `?`.
 - Saved experiments is a menu, not a banner above the lab.
 - Controls never move between labs. `Space` play, `→` step, `←` back, `R` reset.
@@ -208,7 +209,7 @@ The most important screen. It fills the viewport (`100dvh − 48px`). **The page
 | Logic gates | Circuit, sweep, fault | Schematic | Truth table |
 | Latches | Element, clock | Schematic | Waveforms |
 | Technology mapping | Function, target | Schematic | Cost comparison |
-| Circuit builder | Parts palette, goal | Board | Truth table |
+| Circuit builder | Parts palette, goal | Board, filling the whole middle | None. The truth table is the first inspector tab, so it can grow to 64 rows and many lamps |
 
 Counter stays in tests, hidden from the picker.
 
