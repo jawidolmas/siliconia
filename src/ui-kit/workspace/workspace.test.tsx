@@ -8,6 +8,7 @@ import { Workspace } from "./Workspace";
 
 const cpu = labs.find((l) => l.id === "cpu")!;
 const pipeline = labs.find((l) => l.id === "pipeline")!;
+const ram = labs.find((l) => l.id === "ram")!;
 const el = (tagName: string, role?: string) => ({ tagName, getAttribute: (n: string) => (n === "role" ? role ?? null : null) });
 
 describe("shortcuts", () => {
@@ -82,6 +83,17 @@ describe("workspace", () => {
   });
   it("puts the pipeline assembly error beside the program field, not on the canvas", () => {
     const m = html(<Workspace lab={{ ...pipeline, defaultConfig: { ...pipeline.defaultConfig, source: "frobnicate x1" } }} picker={null} />);
+    expect(m).toContain("ws-field-error");
+    expect(m).not.toContain('class="error"');
+  });
+  it("is used by the RAM lab: type and operations in setup, operation log in the dock", () => {
+    expect(usesWorkspace(ram)).toBe(true);
+    expect(ram.Controls).toBeUndefined();
+    const m = html(<Workspace lab={ram} picker={null} />);
+    for (const w of ["Memory type", "Operations", "Operation log", "4-to-16", "Sense amps", "Data bus"]) expect(m).toContain(w);
+  });
+  it("puts the RAM parse error beside the operations field", () => {
+    const m = html(<Workspace lab={{ ...ram, defaultConfig: { ...ram.defaultConfig, source: "JUMP" } }} picker={null} />);
     expect(m).toContain("ws-field-error");
     expect(m).not.toContain('class="error"');
   });
