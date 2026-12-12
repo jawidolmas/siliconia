@@ -4,7 +4,8 @@ import { counterEngine, type CounterConfig, type CounterState } from "./counter/
 import { CounterCanvas } from "./counter/CounterCanvas";
 import { cpuEngine, SAMPLE, type CpuConfig, type CpuState } from "./cpu/engine";
 import { CpuCanvas } from "./cpu/CpuCanvas";
-import { CpuControls } from "./cpu/CpuControls";
+import { CpuSetup } from "./cpu/CpuSetup";
+import { CpuListing } from "./cpu/CpuListing";
 import { ramEngine, SAMPLE as RAM_SAMPLE, type RamConfig, type RamState } from "./ram/ramEngine";
 import { RamCanvas } from "./ram/RamCanvas";
 import { RamControls } from "./ram/RamControls";
@@ -28,17 +29,31 @@ import { builderEngine, type BuilderState } from "./builder/engine";
 import { EMPTY, type Board } from "./builder/model";
 import { BuilderCanvas } from "./builder/BuilderCanvas";
 
+export const LAB_GROUPS = ["Processor", "Memory", "Logic"] as const;
+export type LabGroup = (typeof LAB_GROUPS)[number];
+
 export interface LabDefinition<S extends BaseState, C> {
   id: string;
   title: string;
+  /** Which heading the lab sits under in the lab picker. */
+  group: LabGroup;
+  /** Hidden labs stay reachable by address and in tests, but are not offered to learners. */
+  hidden?: boolean;
   summary: string;
   engine: Engine<S, C>;
   defaultConfig: C;
   /** `states` holds every recorded state up to and including the current one, for views that draw history (the pipeline diagram). */
   Canvas: ComponentType<{ state: S; events: SimEvent[]; states?: S[]; config?: C; setConfig?: (c: C) => void }>;
-  /** Optional config controls. Changing config resets the run. */
+  /** Old-style config controls, shown above the canvas. Labs that have not moved to the workspace use these. Changing config resets the run. */
   Controls?: ComponentType<{ config: C; setConfig: (c: C) => void }>;
+  /** Workspace slot: the left column (code, options or parts). A lab with a `Setup` is shown in the workspace. `state` lets it show errors beside the field that caused them. */
+  Setup?: ComponentType<{ config: C; setConfig: (c: C) => void; state: S }>;
+  /** Workspace slot: the strip under the canvas (listing, table, diagram, log). */
+  Dock?: { title: string; View: ComponentType<{ state: S; events: SimEvent[] }> };
 }
+
+/** Labs with a `Setup` slot use the shared workspace layout. The rest keep the old layout until they are moved. */
+export const usesWorkspace = (lab: { Setup?: unknown }): boolean => lab.Setup !== undefined;
 
 function CounterControls({ config, setConfig }: { config: CounterConfig; setConfig: (c: CounterConfig) => void }) {
   return (
@@ -56,6 +71,8 @@ function CounterControls({ config, setConfig }: { config: CounterConfig; setConf
 
 const counterLab: LabDefinition<CounterState, CounterConfig> = {
   id: "counter",
+  group: "Logic",
+  hidden: true,
   title: "Counter (engine test)",
   summary: "A 4-bit counter that proves the shared engine, controls and replay work.",
   engine: counterEngine,
@@ -67,16 +84,19 @@ const counterLab: LabDefinition<CounterState, CounterConfig> = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const cpuLab: LabDefinition<CpuState, CpuConfig> = {
   id: "cpu",
+  group: "Processor",
   title: "RISC-V single-cycle CPU",
   summary: "Write assembly, run it one instruction at a time, and watch the datapath, control signals and registers. Inject a fault to practise diagnosing it.",
   engine: cpuEngine,
   defaultConfig: { source: SAMPLE, fault: "none" },
   Canvas: CpuCanvas,
-  Controls: CpuControls,
+  Setup: CpuSetup,
+  Dock: { title: "Program listing", View: CpuListing },
 };
 
 const ramLab: LabDefinition<RamState, RamConfig> = {
   id: "ram",
+  group: "Memory",
   title: "RAM read and write",
   summary: "Send addresses to a 16-word memory, watch the decoder raise a word line, and compare SRAM with DRAM, where unrefreshed rows lose their data.",
   engine: ramEngine,
@@ -87,6 +107,7 @@ const ramLab: LabDefinition<RamState, RamConfig> = {
 
 const cacheLab: LabDefinition<CacheState, CacheConfig> = {
   id: "cache",
+  group: "Memory",
   title: "Cache explorer",
   summary: "Change capacity, block size, associativity and replacement policy, then replay an access pattern and see why one design works for it and another does not.",
   engine: cacheEngine,
@@ -97,6 +118,7 @@ const cacheLab: LabDefinition<CacheState, CacheConfig> = {
 
 const pipelineLab: LabDefinition<PipelineState, PipelineConfig> = {
   id: "pipeline",
+  group: "Processor",
   title: "Five-stage pipeline",
   summary: "Run a program through IF, ID, EX, MEM and WB. Switch forwarding, branch handling and hazard detection, and read the cycle-by-cycle diagram to see where every stall and flush comes from.",
   engine: pipelineEngine,
@@ -107,6 +129,7 @@ const pipelineLab: LabDefinition<PipelineState, PipelineConfig> = {
 
 const logicLab: LabDefinition<LogicState, LogicConfig> = {
   id: "logic",
+  group: "Logic",
   title: "Logic gates and circuits",
   summary: "Build up from gates: multiplexers, decoders, encoders, adders and subtractors. Sweep every input row, watch the signal wave cross the gates, and inject a stuck-at fault to practise finding it.",
   engine: logicEngine,
@@ -117,6 +140,7 @@ const logicLab: LabDefinition<LogicState, LogicConfig> = {
 
 const sequentialLab: LabDefinition<SeqState, SeqConfig> = {
   id: "sequential",
+  group: "Logic",
   title: "Latches and flip-flops",
   summary: "Memory built from gates: SR and D latches, then master-slave D, T and JK flip-flops. Draw the input waves, watch the clock edge capture a value, and see a race when an SR latch is released badly.",
   engine: seqEngine,
@@ -127,6 +151,7 @@ const sequentialLab: LabDefinition<SeqState, SeqConfig> = {
 
 const techLab: LabDefinition<TechState, LogicConfig> = {
   id: "techmap",
+  group: "Logic",
   title: "Technology mapping",
   summary: "Rebuild one function from NAND gates only, NOR gates only, or FPGA lookup tables. Every version is checked against the original on every input row, and cell counts and depth are counted from the mapped netlists.",
   engine: techEngine,
@@ -137,6 +162,7 @@ const techLab: LabDefinition<TechState, LogicConfig> = {
 
 const builderLab: LabDefinition<BuilderState, Board> = {
   id: "builder",
+  group: "Logic",
   title: "Circuit builder",
   summary: "Drag gates, multiplexers and decoders onto a board, wire them pin to pin, flip the switches and watch signals travel. Step through every input row, or pick a goal and let the simulator check it.",
   engine: builderEngine,
@@ -147,5 +173,11 @@ const builderLab: LabDefinition<BuilderState, Board> = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const labs: LabDefinition<any, any>[] = [cpuLab, pipelineLab, ramLab, cacheLab, logicLab, sequentialLab, techLab, builderLab, counterLab];
 
-export interface PlannedLab { id: string; title: string; phase: string }
-export const plannedLabs: PlannedLab[] = [];
+export interface PickerGroupData { label: string; options: { value: string; label: string }[] }
+
+/** The labs a learner can pick, under their group headings, in the order of docs/UI_DESIGN.md section 6.1. */
+export function labPickerGroups(): PickerGroupData[] {
+  return LAB_GROUPS
+    .map((g) => ({ label: g, options: labs.filter((l) => l.group === g && !l.hidden).map((l) => ({ value: l.id, label: l.title })) }))
+    .filter((g) => g.options.length > 0);
+}
