@@ -8,7 +8,8 @@ import { CpuSetup } from "./cpu/CpuSetup";
 import { CpuListing } from "./cpu/CpuListing";
 import { ramEngine, SAMPLE as RAM_SAMPLE, type RamConfig, type RamState } from "./ram/ramEngine";
 import { RamCanvas } from "./ram/RamCanvas";
-import { RamControls } from "./ram/RamControls";
+import { RamSetup } from "./ram/RamSetup";
+import { RamLog } from "./ram/RamLog";
 import { pipelineEngine, type PipelineConfig, type PipelineState } from "./pipeline/engine";
 import { PipelineCanvas } from "./pipeline/PipelineCanvas";
 import { PipelineDock } from "./pipeline/PipelineDock";
@@ -103,7 +104,8 @@ const ramLab: LabDefinition<RamState, RamConfig> = {
   engine: ramEngine,
   defaultConfig: { kind: "dram", source: RAM_SAMPLE },
   Canvas: RamCanvas,
-  Controls: RamControls,
+  Setup: RamSetup,
+  Dock: { title: "Operation log", View: RamLog },
 };
 
 const cacheLab: LabDefinition<CacheState, CacheConfig> = {
