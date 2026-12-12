@@ -8,23 +8,25 @@ import "./logic.css";
 const GROUPS = [...new Set(CIRCUITS.map((c) => c.group))];
 
 /** The left column of the logic lab: circuit, sweep and fault. */
-export function LogicSetup({ config, setConfig }: { config: LogicConfig; setConfig: (c: LogicConfig) => void }) {
+export function LogicSetup({ config, setConfig, hideCircuit = false }: { config: LogicConfig; setConfig: (c: LogicConfig) => void; /** Labs that pick the circuit themselves (technology mapping) show the rest of this column. */ hideCircuit?: boolean }) {
   const circuit = getCircuit(config.circuit);
   const names = circuit.netlist.inputs;
   const n = names.length;
   const vec = config.start & ((1 << n) - 1);
   return (
     <div>
-      <label>
-        <span>Circuit <Help topic={circuit.title}>{circuit.summary}</Help></span>
-        <select className="k-picker" value={circuit.id} onChange={(e) => setConfig({ ...config, circuit: e.target.value, start: 0, stuckNet: "none" })}>
-          {GROUPS.map((g) => (
-            <optgroup key={g} label={g}>
-              {CIRCUITS.filter((c) => c.group === g).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+      {!hideCircuit && (
+        <label>
+          <span>Circuit <Help topic={circuit.title}>{circuit.summary}</Help></span>
+          <select className="k-picker" value={circuit.id} onChange={(e) => setConfig({ ...config, circuit: e.target.value, start: 0, stuckNet: "none" })}>
+            {GROUPS.map((g) => (
+              <optgroup key={g} label={g}>
+                {CIRCUITS.filter((c) => c.group === g).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         Sweep order
         <select className="k-picker" value={config.order} onChange={(e) => setConfig({ ...config, order: e.target.value as SweepOrder })}>
