@@ -1,5 +1,7 @@
 import { renderToStaticMarkup as html } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { addPart, connect, EMPTY, type Board, type Kind } from "../../labs/builder/model";
+import { boardPoint, getSelection, onBoard, removeSelected, setSelection } from "../../labs/builder/selection";
 import { labs, usesWorkspace } from "../../labs/registry";
 import { clampDock, DOCK_MIN } from "./dockMath";
 import { shortcutFor } from "./shortcuts";
@@ -13,6 +15,15 @@ const cache = labs.find((l) => l.id === "cache")!;
 const logic = labs.find((l) => l.id === "logic")!;
 const seq = labs.find((l) => l.id === "sequential")!;
 const tech = labs.find((l) => l.id === "techmap")!;
+const builder = labs.find((l) => l.id === "builder")!;
+
+/** Parts get ids 1..n in order. Wires are [from, to, pin, out]. */
+function board(kinds: Kind[], wires: [number, number, number, number?][], goal = "free"): Board {
+  let b: Board = { ...EMPTY, goal };
+  for (const k of kinds) b = addPart(b, k, 0, 0);
+  for (const [a, to, pin, out = 0] of wires) b = connect(b, { a, out, b: to, pin });
+  return b;
+}
 const el = (tagName: string, role?: string) => ({ tagName, getAttribute: (n: string) => (n === "role" ? role ?? null : null) });
 
 describe("shortcuts", () => {
@@ -136,6 +147,68 @@ describe("workspace", () => {
     const m = html(<Workspace lab={tech} picker={null} />);
     for (const w of ["Function", "Target technology", "NAND only", "Sweep order", "Inject fault on", "Cost comparison", "Truth table", "Matches original", "Checked against the original function"]) expect(m).toContain(w);
     expect(m).not.toContain("tm-bad");
+  });
+  it("is used by the circuit builder: goal, parts and options in setup, the board as canvas, truth table in the dock", () => {
+    expect(usesWorkspace(builder)).toBe(true);
+    expect(builder.Controls).toBeUndefined();
+    const m = html(<Workspace lab={builder} picker={null} />);
+    for (const w of ["Goal", "Free build", "Parts", "Switch", "Lamp", "4:1 MUX", "Delete selected", "Clear board", "Trace gate by gate", 'aria-label="Circuit board"', "Truth table", "Add at least one switch and one lamp"]) expect(m).toContain(w);
+    expect(m).not.toContain("bd-bar");
+    expect(builder.Dock).toBeUndefined();
+    expect(builder.Side?.title).toBe("Truth table");
+    expect(m).not.toContain('aria-label="Resize dock"');
+    // The truth table is the first and the open inspector tab, so the board keeps the whole middle.
+    expect(m.indexOf('role="tab"')).toBeLessThan(m.indexOf("State</button>"));
+    expect(m).toContain('aria-selected="true"');
+  });
+  it("keeps the other labs' inspector tabs when a lab has no side tab", () => {
+    const m = html(<Workspace lab={cpu} picker={null} />);
+    expect(m).not.toContain("Truth table");
+    expect(m.match(/role="tab"/g)).toHaveLength(3);
+  });
+  it("checks a builder goal in the setup column and lists every row in the dock", () => {
+    const half = board(["IN", "IN", "XOR", "AND", "OUT", "OUT"], [[1, 3, 0], [2, 3, 1], [1, 4, 0], [2, 4, 1], [3, 5, 0], [4, 6, 0]], "half");
+    const m = html(<Workspace lab={{ ...builder, defaultConfig: half }} picker={null} />);
+    for (const w of ["Y1 = sum, Y2 = carry of A + B.", "✓ Correct on every row", "Y2", "▶", "4 rows"]) expect(m).toContain(w);
+    expect(m.match(/<tr/g)).toHaveLength(5);
+    expect(m).not.toContain("bd-badrow");
+    const wrong = html(<Workspace lab={{ ...builder, defaultConfig: { ...half, goal: "xor" } }} picker={null} />);
+    expect(wrong).toContain("✕ Uses a part this goal forbids");
+    // A half adder judged as a full adder has the wrong shape, so no row is marked. A wired-wrong board marks its rows.
+    const miswired = board(["IN", "IN", "OR", "AND", "OUT", "OUT"], [[1, 3, 0], [2, 3, 1], [1, 4, 0], [2, 4, 1], [3, 5, 0], [4, 6, 0]], "half");
+    expect(html(<Workspace lab={{ ...builder, defaultConfig: miswired }} picker={null} />)).toContain("bd-badrow");
+  });
+  it("draws no flow pulse on a board that has not run, and a pulse and flash on the wires and gate that changed", async () => {
+    const { builderEngine } = await import("../../labs/builder/engine");
+    const { BuilderCanvas } = await import("../../labs/builder/BuilderCanvas");
+    const b = board(["IN", "NOT", "OUT"], [[1, 2, 0], [2, 3, 0]]);
+    const s0 = builderEngine.init(b);
+    expect(html(<BuilderCanvas state={s0} config={b} />)).not.toContain("lg-pulse");
+    const s1 = builderEngine.step(s0).state;
+    const m = html(<BuilderCanvas state={s1} config={b} />);
+    expect(m.match(/lg-pulse lg-pulse-/g)).toHaveLength(2);
+    expect(m).toContain("lg-changed");
+    expect(m).toContain("animation-delay:0.2s");
+  });
+  it("keeps the builder selection outside the saved board", () => {
+    const b = board(["IN", "NOT", "OUT"], [[1, 2, 0], [2, 3, 0]]);
+    setSelection({ part: 2 });
+    expect(getSelection()).toEqual({ part: 2 });
+    expect(removeSelected(b, getSelection()).parts.map((p) => p.id)).toEqual([1, 3]);
+    expect(removeSelected(b, getSelection()).wires).toEqual([]);
+    setSelection({ wire: { id: 3, i: 0, out: false } });
+    expect(removeSelected(b, getSelection()).wires).toEqual([b.wires[0]]);
+    expect(removeSelected(b, null)).toBe(b);
+    setSelection(null);
+    expect(getSelection()).toBeNull();
+  });
+  it("accepts drops only on the board", () => {
+    expect(onBoard({ x: 0, y: 0 })).toBe(true);
+    expect(onBoard({ x: 760, y: 500 }, 760, 500)).toBe(true);
+    expect(onBoard({ x: 761, y: 500 }, 760, 500)).toBe(false);
+    expect(onBoard({ x: -1, y: 10 })).toBe(false);
+    expect(onBoard({ x: 10, y: 1201 })).toBe(false);
+    expect(typeof boardPoint).toBe("function");
   });
   it("renders toolbar, setup, canvas, event line, dock and inspector tabs", () => {
     const m = html(<Workspace lab={cpu} picker={<span>picker</span>} />);
