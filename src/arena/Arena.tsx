@@ -19,10 +19,9 @@ function openOps(store: ProgressStore, data: ProgressData, c: Challenge): Promis
 }
 
 /** Progress, hints and half-typed answers are saved through the store, so a reload picks up where the learner stopped. */
-export function Arena({ onOpenLab, store = defaultStore, initialOpenId = null }: { onOpenLab: (lab: string) => void; store?: ProgressStore; /** Open this challenge straight away, for example from a lesson. */ initialOpenId?: string | null }) {
+export function Arena({ onOpenLab, openId, onOpen, store = defaultStore }: { onOpenLab: (lab: string) => void; /** The challenge shown, or null for the list. It comes from the address, so refresh and back work. */ openId: string | null; onOpen: (id: string | null) => void; store?: ProgressStore }) {
   const { data, refresh } = useProgressData(store);
-  const [openId, setOpenId] = useState<string | null>(initialOpenId && CATALOG.some((c) => c.id === initialOpenId) ? initialOpenId : null);
-  const announced = useRef(false);
+  const announced = useRef<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
   const [verdicts, setVerdicts] = useState<Record<string, Verdict>>({});
   const [draftsLoaded, setDraftsLoaded] = useState(false);
@@ -32,23 +31,22 @@ export function Arena({ onOpenLab, store = defaultStore, initialOpenId = null }:
     if (data && !draftsLoaded) { setDrafts(data.drafts); setDraftsLoaded(true); }
   }, [data, draftsLoaded]);
 
-  // A challenge opened from outside (a lesson) is saved as "last opened" once the saved progress has loaded.
+  // Whenever a challenge is shown, from the list, a lesson or a reloaded address, it is saved as "last opened" once the saved progress has loaded.
   useEffect(() => {
-    if (!data || !initialOpenId || announced.current) return;
-    announced.current = true;
-    const c = CATALOG.find((x) => x.id === initialOpenId);
-    if (c) void Promise.all(openOps(store, data, c)).then(refresh);
-  }, [data, initialOpenId, store, refresh]);
+    if (!openId) { announced.current = null; return; }
+    if (!data || announced.current === openId) return;
+    const c = CATALOG.find((x) => x.id === openId);
+    if (!c) return;
+    announced.current = openId;
+    void Promise.all(openOps(store, data, c)).then(refresh);
+  }, [data, openId, store, refresh]);
 
   if (!data) return <div className="arena-page"><p className="lede">Loading your progress…</p></div>;
 
   const progressOf = (c: Challenge) => progressFor(data, c);
   const saved = async (...ops: Promise<void>[]) => { await Promise.all(ops); await refresh(); };
 
-  const openChallenge = (c: Challenge) => {
-    setOpenId(c.id);
-    void saved(...openOps(store, data, c));
-  };
+  const openChallenge = (c: Challenge) => onOpen(c.id);
 
   const open = CATALOG.find((c) => c.id === openId);
   if (open) {
@@ -80,7 +78,7 @@ export function Arena({ onOpenLab, store = defaultStore, initialOpenId = null }:
         onValues={(v) => { setDrafts((all) => ({ ...all, [open.id]: v })); void store.saveDraft(open.id, v); }}
         onSubmit={submit}
         onHint={hint}
-        onBack={() => setOpenId(null)}
+        onBack={() => onOpen(null)}
         onOpenLab={() => onOpenLab(open.lab)}
       />
     );
