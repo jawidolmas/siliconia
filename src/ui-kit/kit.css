@@ -56,3 +56,4 @@
 .k-popover { position: absolute; z-index: 20; top: calc(100% + var(--space-1)); left: 0; width: max-content; max-width: min(320px, 80vw); padding: var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-panel); background: var(--surface); color: var(--green-900); box-shadow: 0 4px 16px color-mix(in srgb, var(--green-900) 18%, transparent); font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
 
 @media (prefers-reduced-motion: reduce) { .k-btn { transition: none; } }
+.k-popover-right { left: auto; right: 0; }
