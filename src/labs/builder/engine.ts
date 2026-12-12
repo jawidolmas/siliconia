@@ -46,23 +46,29 @@ const sources = (b: Board, inputs: Bit[]): Nets => Object.fromEntries(b.parts.fi
 export const lampsOf = (b: Board, nets: Nets): Value[] => b.parts.filter((p) => p.kind === "OUT").map((p) => read(b, nets, p, 0));
 
 /** One gate level: every part reads the values from before this tick, so a signal moves one gate at a time. */
-export function tick(b: Board, nets: Nets): { nets: Nets; fresh: number[] } {
+export function tick(b: Board, nets: Nets): { nets: Nets; fresh: number[]; changed: string[] } {
   const next = { ...nets };
   const fresh = new Set<number>();
+  const changed: string[] = [];
   for (const p of b.parts) {
     if (p.kind === "IN" || p.kind === "OUT") continue;
     outputsOf(p, SHAPES[p.kind].inputs.map((_, i) => read(b, nets, p, i))).forEach((v, i) => {
-      if (v !== null && next[key(p.id, i)] !== v) { next[key(p.id, i)] = v; fresh.add(p.id); }
+      if (v !== null && next[key(p.id, i)] !== v) { next[key(p.id, i)] = v; fresh.add(p.id); changed.push(key(p.id, i)); }
     });
   }
-  return { nets: next, fresh: [...fresh] };
+  return { nets: next, fresh: [...fresh], changed };
 }
 
-/** Settled value on every output pin. Starts unknown and ticks until nothing changes. */
-export function solve(b: Board, inputs: Bit[]): { nets: Nets; lamps: Value[] } {
+/** Settled value on every output pin. Starts unknown and ticks until nothing changes.
+ *  `levels` is the gate level at which each part's output last changed (switches are level 0), so a view can play the signal in order. */
+export function solve(b: Board, inputs: Bit[]): { nets: Nets; lamps: Value[]; levels: Record<number, number> } {
+  const levels: Record<number, number> = {};
   let r = tick(b, sources(b, inputs));
-  while (r.fresh.length) r = tick(b, r.nets);
-  return { nets: r.nets, lamps: lampsOf(b, r.nets) };
+  for (let n = 1; r.fresh.length; n++) {
+    for (const id of r.fresh) levels[id] = n;
+    r = tick(b, r.nets);
+  }
+  return { nets: r.nets, lamps: lampsOf(b, r.nets), levels };
 }
 
 export interface BuilderState extends BaseState {
@@ -76,6 +82,10 @@ export interface BuilderState extends BaseState {
   verdict: string;
   /** Parts whose output appeared on this step (trace mode). */
   fresh: number[];
+  /** Output pins (`part:pin`) whose value changed on this step. The board sends a pulse along their wires. */
+  changed: string[];
+  /** Gate level of each part, used to delay its pulse so the signal plays in order. Empty in trace mode, where one step is one level. */
+  levels: Record<number, number>;
 }
 
 const bitsOf = (row: number, n: number) => Array.from({ length: n }, (_, i) => ((row >> (n - 1 - i)) & 1) as Bit);
@@ -102,8 +112,9 @@ export const builderEngine: Engine<BuilderState, Board> = {
     const table = Array.from({ length: 1 << switches.length }, (_, r) => solve(board, bitsOf(r, switches.length)).lamps);
     const start = inputs.reduce<number>((n, v) => n * 2 + v, 0);
     const nets = sources(board, inputs);
-    const now = board.trace ? { nets, lamps: lampsOf(board, nets) } : solve(board, inputs);
-    return { cycle: 0, board, names, inputs, ...now, table, start, verdict: judge(board, switches.length, table), fresh: [] };
+    const solved = board.trace ? null : solve(board, inputs);
+    const now = solved ?? { nets, lamps: lampsOf(board, nets) };
+    return { cycle: 0, board, names, inputs, nets: now.nets, lamps: now.lamps, table, start, verdict: judge(board, switches.length, table), fresh: [], changed: [], levels: solved?.levels ?? {} };
   },
   /** Trace mode: one step is one gate level. Otherwise one step is the next input row. */
   step(s) {
@@ -117,13 +128,18 @@ export const builderEngine: Engine<BuilderState, Board> = {
         const outs = SHAPES[p.kind].outputs.map((o, i) => `${o.label ? `${o.label}=` : ""}${show(r.nets[key(id, i)] ?? null)}`).join(" ");
         return { cycle, component: "gate", kind: "gate", detail: `${partName(s.board, p)}: input ${ins} gives ${outs}` };
       });
-      return { state: { ...s, cycle, nets: r.nets, fresh: r.fresh, lamps: lampsOf(s.board, r.nets) }, events, halted: !tick(s.board, r.nets).fresh.length };
+      // The first step also sends the switch values down their wires, so the flow is seen from its source.
+      const sources = s.cycle === 0 ? s.board.parts.filter((p) => p.kind === "IN").map((p) => key(p.id, 0)) : [];
+      const levels = Object.fromEntries(r.fresh.map((id) => [id, s.cycle === 0 ? 1 : 0]));
+      return { state: { ...s, cycle, nets: r.nets, fresh: r.fresh, changed: [...sources, ...r.changed], levels, lamps: lampsOf(s.board, r.nets) }, events, halted: !tick(s.board, r.nets).fresh.length };
     }
     const total = s.table.length;
     if (s.cycle >= total - 1) return { state: s, events: [], halted: true };
     const cycle = s.cycle + 1;
     const inputs = bitsOf((s.start + cycle) % total, s.inputs.length);
-    const next = { ...s, cycle, inputs, ...solve(s.board, inputs) };
+    const solved = solve(s.board, inputs);
+    const changed = Object.keys(solved.nets).filter((k) => solved.nets[k] !== s.nets[k]);
+    const next = { ...s, cycle, inputs, nets: solved.nets, lamps: solved.lamps, levels: solved.levels, changed, fresh: [] };
     const text = (names: string[], v: Value[]) => names.map((n, i) => `${n}=${show(v[i] ?? null)}`).join(" ");
     const events: SimEvent[] = [{ cycle, component: "board", kind: "result", detail: `${text(s.names.in, inputs)} gives ${text(s.names.out, next.lamps) || "no lamps"}` }];
     return { state: next, events, halted: cycle >= total - 1 };
