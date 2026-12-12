@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { CATALOG } from "../challenges/catalog";
 import { LAB_LABEL } from "../arena/forms";
 import { CheckIcon } from "../arena/icons";
@@ -16,15 +15,15 @@ const LESSON_STATE: Record<LessonStatus, string> = { new: "Not started", started
 interface Props {
   onOpenLab: (lab: string) => void;
   onOpenChallenge: (id: string) => void;
-  /** Open this lesson at once, for example when the daily loop sends the learner to it. */
-  initialOpenId?: string | null;
+  /** The lesson shown, or null for the list. It comes from the address, so refresh and back work. */
+  openId: string | null;
+  onOpen: (id: string | null) => void;
   store?: ProgressStore;
 }
 
 /** The lesson list and the lesson player. Progress is saved through the store, like the Arena. */
-export function Academy({ onOpenLab, onOpenChallenge, initialOpenId = null, store = defaultStore }: Props) {
+export function Academy({ onOpenLab, onOpenChallenge, openId, onOpen, store = defaultStore }: Props) {
   const { data, refresh } = useProgressData(store);
-  const [openId, setOpenId] = useState<string | null>(initialOpenId);
   if (!data) return <div className="arena-page"><p className="lede">Loading your progress…</p></div>;
 
   const passed = new Set(CATALOG.filter((c) => progressFor(data, c).passed).map((c) => c.id));
@@ -39,14 +38,14 @@ export function Academy({ onOpenLab, onOpenChallenge, initialOpenId = null, stor
         lesson={open} progress={progressOf(open)} passed={passed}
         onReveal={(i) => void saved(store.saveLesson(open.id, revealPrediction(progressOf(open), i)))}
         onOpenLab={onOpenLab} onOpenChallenge={onOpenChallenge}
-        onBack={() => setOpenId(null)}
+        onBack={() => onOpen(null)}
       />
     );
   }
 
   const openLessonPage = (l: Lesson) => {
     const first = !data.lessons[l.id];
-    setOpenId(l.id);
+    onOpen(l.id);
     void saved(store.saveLesson(l.id, { opened: true, predictionsRevealed: [] }), store.recordEvent("lesson_opened", { lessonId: l.id, first }));
   };
   const mastery = computeMastery(CONCEPTS, CATALOG, data);
