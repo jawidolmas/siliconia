@@ -1,18 +1,40 @@
-export interface Destination {
-  id: string;
+import type { Route } from "./route";
+
+export interface MenuItem {
+  id: "home" | "lab" | "learn" | "practice";
   title: string;
-  blurb: string;
-  phase: string; // roadmap phase it ships in
-  live: boolean;
+  /** The question this section answers. */
+  answers: string;
+  route: Route;
 }
 
-export const destinations: Destination[] = [
-  { id: "home", title: "Home", blurb: "Your next steps and this week's mission", phase: "Phase 3", live: true },
-  { id: "lab", title: "Interactive Lab", blurb: "Explore and simulate hardware", phase: "Phase 1", live: true },
-  { id: "daily", title: "Daily loop", blurb: "A 19-minute routine of recall, lesson, lab, challenge and explanation", phase: "Phase 3", live: true },
-  { id: "academy", title: "Academy", blurb: "Structured learning paths", phase: "Phase 2", live: true },
-  { id: "challenges", title: "Challenge Arena", blurb: "Solve engineering problems", phase: "Phase 2", live: true },
-  { id: "projects", title: "Projects", blurb: "Build real hardware systems", phase: "Phase 5", live: false },
-  { id: "interview", title: "Interview Studio", blurb: "Architecture and RTL interviews", phase: "Phase 4", live: false },
-  { id: "mastery", title: "Mastery", blurb: "Progress, revision and skills", phase: "Phase 3", live: false },
+/** The four places in the top bar. Unbuilt sections are not listed. Settings is the gear, not a menu item. */
+export const menu: readonly MenuItem[] = [
+  { id: "home", title: "Home", answers: "What do I do now?", route: { page: "home" } },
+  { id: "lab", title: "Lab", answers: "Let me experiment", route: { page: "lab", labId: null } },
+  { id: "learn", title: "Learn", answers: "Teach me", route: { page: "learn", lessonId: null } },
+  { id: "practice", title: "Practice", answers: "Test me", route: { page: "practice", challengeId: null } },
 ];
+
+/** Which menu item is lit for a page. The daily loop is a routine that opens from Home, so Home stays lit. */
+export function activeMenu(route: Route): MenuItem["id"] | null {
+  switch (route.page) {
+    case "home": case "daily": return "home";
+    case "lab": return "lab";
+    case "learn": return "learn";
+    case "practice": return "practice";
+    default: return null;
+  }
+}
+
+export const pageTitle = (route: Route): string => {
+  switch (route.page) {
+    case "landing": return "Siliconia - Learn how computers really work";
+    case "home": return "Home - Siliconia";
+    case "daily": return "Daily loop - Siliconia";
+    case "settings": return "Settings - Siliconia";
+    case "lab": return "Lab - Siliconia";
+    case "learn": return "Learn - Siliconia";
+    case "practice": return "Practice - Siliconia";
+  }
+};
