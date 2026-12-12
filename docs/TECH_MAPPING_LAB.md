@@ -15,7 +15,7 @@ Third lab of the foundations track. It reuses the logic lab's engine, schematic 
 
 - Cells, cell inputs, levels and LUT configuration bits are counted from each mapped netlist. They are not silicon area, power or speed, and the screen says so.
 - A LUT cell always counts at its full size: a 3-input function in a LUT4 cell still uses 16 bits.
-- Every mapping is checked against the original function on every input row, by the engine. The result is shown above the diagram and in the comparison table.
+- Every mapping is checked against the original function on every input row, by the engine. The result is shown at the top of the dock and in the comparison table.
 - The LUT label shows the cell size and its truth table in hex. Input 0 is the most significant bit of the row number.
 
 ## Pinned results
