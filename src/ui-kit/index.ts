@@ -6,3 +6,4 @@ export { Table, type Column, type TableProps } from "./Table";
 export { Badge, type BadgeProps, type BadgeStatus } from "./Badge";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { Help, type HelpProps } from "./Help";
+export { MenuButton, type MenuButtonProps } from "./MenuButton";
