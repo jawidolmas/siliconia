@@ -23,10 +23,12 @@ export interface SchematicProps {
   mismatch?: string[];
   expected?: Record<string, Bit>;
   label: string;
+  /** Fill the workspace canvas, growing a small circuit to at most twice its drawn size. */
+  fit?: boolean;
 }
 
 /** Draws any layout from engine values. Shared by the combinational and sequential labs. */
-export function Schematic({ layout, nets, changed, waveKey, delayOf, unknown, stuck, mismatch = [], expected = {}, label }: SchematicProps) {
+export function Schematic({ layout, nets, changed, waveKey, delayOf, unknown, stuck, mismatch = [], expected = {}, label, fit }: SchematicProps) {
   const val = (net: string): Bit => nets[net] ?? 0;
   const isX = (net: string) => !!unknown?.has(net);
   const cls = (net: string) => (isX(net) ? "lg-x" : `lg-v${val(net)}`);
@@ -34,7 +36,7 @@ export function Schematic({ layout, nets, changed, waveKey, delayOf, unknown, st
   const stuckNode = stuck ? layout.nodes.find((n) => n.net === stuck.net && (n.kind === "input" || n.kind === "gate")) : undefined;
 
   return (
-    <svg viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ width: "100%", minWidth: Math.min(layout.width, 760) }} role="img" aria-label={label} className="canvas-svg lg-svg">
+    <svg viewBox={`0 0 ${layout.width} ${layout.height}`} style={fit ? { maxWidth: layout.width * 2, maxHeight: layout.height * 2 } : { width: "100%", minWidth: Math.min(layout.width, 760) }} role="img" aria-label={label} className="canvas-svg lg-svg">
       {layout.wires.map((w) => (
         <path key={w.id} d={pathOf(w.points)} className={`lg-wire ${cls(w.net)}${stuck?.net === w.net ? " lg-stuck" : ""}`} />
       ))}
