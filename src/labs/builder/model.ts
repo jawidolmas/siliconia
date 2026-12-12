@@ -8,8 +8,9 @@ export interface Part { id: number; kind: Kind; x: number; y: number; on?: boole
 export interface Wire { a: number; out: number; b: number; pin: number }
 export interface Board { parts: Part[]; wires: Wire[]; goal: string; trace?: boolean }
 
-export const BOARD_W = 760;
-export const BOARD_H = 500;
+/** Largest board a saved design may use. What is on screen is the canvas, which grows to fill the space (see BuilderCanvas). */
+export const BOARD_W = 2000;
+export const BOARD_H = 1200;
 export const MAX_PARTS = 40;
 export const MAX_SWITCHES = 6;
 export const EMPTY: Board = { parts: [], wires: [], goal: "free" };
