@@ -1,13 +1,5 @@
-.lab-grid:has(.bd) { grid-template-columns: minmax(0, 1fr); }
-.canvas:has(.bd) { display: block; background-image: none; }
-.bd { width: 100%; justify-self: stretch; min-width: 0; --lg-hi: var(--hot); --lg-lo: var(--ink); display: flex; flex-direction: column; gap: 10px; user-select: none; }
-.bd-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.bd-help { margin: 0; color: var(--muted); font-size: 13px; }
-.bd-main { display: flex; flex-direction: column; gap: 10px; }
-.bd-palette { display: flex; flex-wrap: wrap; gap: 6px; }
-.bd-palette button { min-width: 66px; justify-content: space-between; display: flex; flex-direction: column; align-items: center; padding: 6px 2px; font-size: 11px; cursor: grab; touch-action: none; }
-.bd-palette svg { width: 44px; height: 34px; pointer-events: none; }
-.bd-board { width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--wash); touch-action: none; }
+.bd-board { --lg-hi: var(--hot); --lg-lo: var(--ink); user-select: none; touch-action: none; }
+.bd-sheet { fill: var(--surface); }
 .bd-dot { fill: var(--border); }
 .bd-part { cursor: move; }
 .bd-frame { fill: transparent; stroke: none; }
@@ -16,6 +8,7 @@
 .bd-switch.on { fill: var(--mint-tint); }
 .bd-lamp.on { fill: var(--energy-glow); stroke: var(--energy); }
 .bd-value { font: 600 15px var(--font-mono); fill: var(--ink); }
+.bd-pinname { font: 600 10px var(--font-mono); fill: var(--ink); }
 .bd-name { font: 600 11px var(--font-mono); fill: var(--ink); }
 .bd-wire { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; }
 .bd-wire.hi { stroke: var(--hot); stroke-width: 3.5; }
@@ -24,11 +17,6 @@
 .bd-wire.sel { stroke: var(--brand); stroke-width: 4; }
 .bd-wire.pending { pointer-events: none; }
 .bd-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
-.bd-ghost { position: fixed; z-index: 50; transform: translate(-50%, -50%); pointer-events: none; padding: 6px 10px; background: var(--surface); border: 1px dashed var(--ink); border-radius: 4px; }
-.bd-table { border-collapse: collapse; font: 13px var(--font-mono); align-self: start; }
-.bd-table th, .bd-table td { border: 1px solid var(--border); padding: 2px 12px; text-align: center; }
-.bd-table td.out { font-weight: 600; }
-.bd-table tr.now { background: var(--mint-tint); }
 .bd-pin { fill: var(--muted); stroke: none; cursor: crosshair; }
 .bd-pin.used { fill: transparent; }
 .bd-pin:hover, .bd-board.wiring .bd-pin:not(.used) { fill: var(--brand); }
@@ -37,6 +25,25 @@
 .bd-joint.lo { fill: var(--ink); }
 .bd-bit { font: 600 11px var(--font-mono); fill: var(--muted); }
 .bd-part.fresh .bd-frame { stroke: var(--brand); stroke-width: 2.5; }
-.bd-trace { margin: 0; font-size: 14px; }
-.bd-replace { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 32px; font-size: 13px; }
-.bd-replace button { padding: 3px 10px; }
+
+/* Setup column: the parts palette, the selection and the goal check. */
+.bd-palette { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.bd-palette button { display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-width: 58px; padding: var(--space-1) 2px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font-size: var(--text-xs); cursor: grab; touch-action: none; }
+.bd-palette button:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.bd-palette svg { width: 44px; height: 34px; pointer-events: none; }
+.bd-replace { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; min-height: 32px; margin-bottom: var(--space-2); font-size: var(--text-xs); }
+.bd-verdict { margin: 0 0 var(--space-3); padding: var(--space-1) var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-control); font-weight: var(--weight-strong); }
+.lg-key.bd-keyx::before { border-top: 2px dashed var(--muted); }
+.bd-ghost { position: fixed; z-index: 50; transform: translate(-50%, -50%); pointer-events: none; padding: 6px 10px; background: var(--surface); border: 1px dashed var(--ink); border-radius: var(--radius-control); }
+
+/* Truth table tab in the inspector. The inspector panel is the only scroller, so the header sticks to it. */
+.bd-tt { overflow: visible; }
+.bd-tt p { margin: 0 0 var(--space-2); }
+.bd-tt .lg-table { width: max-content; min-width: 100%; font-size: var(--text-xs); line-height: var(--lh-xs); }
+.bd-tt .lg-table th, .bd-tt .lg-table td { padding: 2px 6px; }
+.bd-tt .lg-table td.lg-mark { width: 1.4em; padding: 2px 4px; }
+.bd-tt .bd-badrow .lg-o0, .bd-tt .bd-badrow .lg-o1 { text-decoration: underline wavy var(--danger); }
+.bd-tt .bd-badrow .lg-mark { color: var(--danger); }
+
+/* Flow pulses ride on top of the wires but never take a click. */
+.bd-wave, .bd-wave .lg-pulse { pointer-events: none; }
