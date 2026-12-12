@@ -1,0 +1,53 @@
+/* Lab workspace (docs/UI_DESIGN.md section 6). The page never scrolls on desktop: each region scrolls by itself. */
+.workspace { height: calc(100dvh - var(--topbar-height)); min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--green-50); overflow: hidden; font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
+
+.ws-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); min-height: var(--topbar-height); padding: var(--space-1) var(--space-3); background: var(--surface); border-bottom: 1px solid var(--border); }
+.ws-bar-group { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ws-bar-group:last-child { margin-left: auto; }
+.ws-speed { display: flex; align-items: center; gap: var(--space-2); margin-left: var(--space-2); color: var(--muted); font-size: var(--text-xs); }
+.ws-speed input { width: 96px; }
+.ws-cycle { min-width: 72px; font-family: var(--font-mono); text-align: right; }
+.ws-bar [aria-pressed="true"] { color: var(--green-900); background: var(--green-100); }
+
+.ws-body { position: relative; display: grid; grid-template-columns: var(--ws-setup) minmax(0, 1fr) var(--ws-inspector); min-height: 0; }
+.ws-setup, .ws-inspector { min-width: 0; min-height: 0; overflow: auto; padding: var(--space-3); background: var(--surface); }
+.ws-setup { border-right: 1px solid var(--border); }
+.ws-inspector { border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+.ws-side-title { margin: 0 0 var(--space-3); font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); }
+.ws-setup label { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-3); color: var(--muted); font-size: var(--text-xs); }
+.ws-setup .ws-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.ws-field-error { margin: calc(-1 * var(--space-2)) 0 var(--space-3); color: var(--danger); font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
+.ws-field-error::before { content: "✕ "; }
+
+.ws-center { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; padding: var(--space-3); }
+.ws-canvas { position: relative; flex: 1; min-height: 160px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-panel); background-color: var(--surface); background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 18px 18px; }
+.ws-viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; }
+.ws-viewport:active { cursor: grabbing; }
+.ws-content { position: absolute; inset: 0; display: grid; place-items: center; transform-origin: 0 0; }
+.ws-content > svg { width: 100%; height: 100%; max-width: none; }
+.ws-zoom { position: absolute; right: var(--space-2); bottom: var(--space-2); display: flex; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); cursor: default; }
+.ws-event { margin: 0; overflow: hidden; color: var(--green-900); text-overflow: ellipsis; white-space: nowrap; }
+
+.ws-dock { flex: none; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+.ws-dock-grip { height: var(--space-2); cursor: row-resize; border-bottom: 1px solid var(--border); background: var(--green-50); border-radius: var(--radius-panel) var(--radius-panel) 0 0; touch-action: none; }
+.ws-dock-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); }
+.ws-dock-title { flex: 1; margin: 0; font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); }
+.ws-dock-body { overflow: auto; padding: var(--space-1) var(--space-3) var(--space-3); }
+
+/* Inside the inspector, lists use the whole tab panel instead of scrolling on their own. */
+.ws-inspector .k-tabpanel { flex: 1; min-height: 0; overflow: auto; }
+.ws-inspector .events { max-height: none; overflow: visible; }
+.ws-explain { margin: 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.ws-inspector dl { margin: 0 0 var(--space-3); }
+.ws-inspector dt { margin-bottom: var(--space-1); color: var(--muted); font: var(--weight-strong) var(--text-xs)/var(--lh-xs) var(--font-sans); }
+.ws-inspector .row { display: flex; justify-content: space-between; gap: var(--space-2); font: var(--text-sm)/var(--lh-sm) var(--font-mono); }
+.ws-inspector dd { margin: 0; }
+.experiments-menu { width: 340px; max-width: 80vw; padding: 0; }
+
+/* Narrower than 1200 px the setup and inspector become drawers over the canvas. */
+@media (max-width: 1199px) {
+  .ws-body { grid-template-columns: minmax(0, 1fr); }
+  .ws-setup, .ws-inspector { position: absolute; z-index: 10; top: 0; bottom: 0; width: min(280px, 85vw); }
+  .ws-setup { left: 0; }
+  .ws-inspector { right: 0; }
+}
