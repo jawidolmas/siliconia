@@ -77,22 +77,6 @@ select { font: inherit; padding: 5px 8px; border: 1px solid var(--border-strong)
 .listing li.next { background: var(--mint-tint); box-shadow: inset 3px 0 0 var(--brand); }
 .listing li.ran { background: var(--wash); }
 
-.listing.scroll { max-height: 190px; overflow: auto; }
 .note { margin: 0; color: var(--muted); font-size: 13px; max-width: 80ch; }
 
-.addrbar { display: flex; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); }
-.seg { border: 1px solid var(--border); border-radius: 4px; background: var(--surface); padding: 6px 12px; text-align: center; font-size: 15px; letter-spacing: .5px; }
-.seg small { display: block; color: var(--muted); font-size: 12px; letter-spacing: 0; }
-.seg.result { border-color: var(--brand); }
-.stats { display: flex; gap: 18px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 13px; }
-.sets { width: 100%; max-height: 300px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
-.set-row { display: flex; gap: 6px; flex-wrap: wrap; padding: 3px; border: 1px solid transparent; border-radius: 4px; }
-.set-row.sel { border-color: var(--brand); background: var(--mint-tint); }
-.set-label { width: 56px; font: 12px var(--font-mono); color: var(--muted); align-self: center; }
-.way { min-width: 104px; border: 1px solid var(--border); border-radius: 3px; padding: 2px 8px; font: 12px var(--font-mono); background: var(--wash); }
-.way small { display: block; font-size: 11px; color: var(--muted); min-height: 14px; }
-.way.empty { color: var(--muted); border-style: dashed; }
-.way.hit, .way.fill { border: 2px solid var(--brand); background: var(--surface); }
 .config-row.wrap { flex-wrap: wrap; }
-.listing .tag.wide { text-align: right; }
-.listing:has(.tag.wide) li { grid-template-columns: 40px 1fr 170px; }
