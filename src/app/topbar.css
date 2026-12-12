@@ -1,10 +1,10 @@
-.topbar { display: flex; align-items: center; gap: var(--space-4); height: var(--topbar-height); padding: 0 var(--space-4); background: var(--green-900); color: var(--green-100); font: var(--weight-normal) var(--text-sm)/var(--lh-sm) var(--font-sans); }
-.topbar-brand { margin-right: var(--space-2); color: var(--surface); font-size: var(--text-md); font-weight: var(--weight-strong); text-decoration: none; }
+.topbar { display: flex; align-items: center; gap: var(--space-4); height: var(--topbar-height); padding: 0 var(--space-4); background: var(--surface); color: var(--ink); border-bottom: 1px solid var(--border); font: var(--weight-normal) var(--text-sm)/var(--lh-sm) var(--font-sans); }
+.topbar-brand { margin-right: var(--space-2); color: var(--ink); font-size: var(--text-md); font-weight: var(--weight-strong); text-decoration: none; }
 .topbar-nav { display: flex; align-items: center; gap: var(--space-1); flex: 1; min-width: 0; }
-.topbar-link { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target-min); height: var(--control-height); padding: 0 var(--space-3); border-bottom: 2px solid transparent; color: var(--green-100); text-decoration: none; transition: color var(--duration); }
-.topbar-link:hover { color: var(--surface); }
-.topbar-link[aria-current="page"] { color: var(--surface); font-weight: var(--weight-strong); border-bottom-color: var(--green-300); }
-.topbar a:focus-visible { outline: 2px solid var(--green-300); outline-offset: 2px; border-radius: var(--radius-control); }
+.topbar-link { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target-min); height: var(--control-height); padding: 0 var(--space-3); border-bottom: 2px solid transparent; color: var(--muted); text-decoration: none; transition: color var(--duration); }
+.topbar-link:hover { color: var(--ink); background: var(--wash); border-radius: var(--radius-control); }
+.topbar-link[aria-current="page"] { color: var(--ink); font-weight: var(--weight-strong); border-bottom-color: var(--ink); }
+.topbar a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: var(--radius-control); }
 .topbar-gear { margin-left: auto; padding: 0 var(--space-2); font-size: var(--text-md); }
 @media (max-width: 520px) { .topbar { gap: var(--space-2); padding: 0 var(--space-2); } .topbar-link { padding: 0 var(--space-2); } .topbar-brand { margin-right: 0; font-size: var(--text-sm); } }
 @media (prefers-reduced-motion: reduce) { .topbar-link { transition: none; } }
