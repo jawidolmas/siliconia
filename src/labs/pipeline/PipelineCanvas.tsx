@@ -1,6 +1,4 @@
 import type { SimEvent } from "../../engine/types";
-import { buildDiagram } from "./diagram";
-import { DiagramTable } from "./DiagramTable";
 import { STAGES, type PipelineState, type StageView } from "./engine";
 import "./pipeline.css";
 
@@ -14,16 +12,14 @@ function boxClass(v: StageView): string {
   return v.reason === "stall" ? "blk blk-stall" : v.reason === "flushed" ? "blk blk-flush" : "blk blk-bubble";
 }
 
-/** Draws the five stages and the diagram from engine state and recorded states only. */
-export function PipelineCanvas({ state, events, states }: { state: PipelineState; events: SimEvent[]; states?: PipelineState[] }) {
+/** Draws the five stages and this cycle's hazards from engine state only. The diagram lives in the dock. */
+export function PipelineCanvas({ state, events }: { state: PipelineState; events: SimEvent[] }) {
   const stages = state.stages;
-  const diagram = buildDiagram(states ?? [state]);
   const notes = events.filter((e) => FORWARD_KINDS.has(e.kind));
   // Forwarding arrows: the producer sits in MEM (from EX/MEM) or WB (from MEM/WB) while the consumer is in EX.
   const arrows = events.filter((e) => e.kind === "forward").map((e) => (e.detail.includes("EX/MEM") ? 3 : 4));
   return (
     <div className="pipe">
-      {state.error && <p className="error" role="alert">{state.error}</p>}
       <svg viewBox="0 0 760 150" role="img" aria-label="Five-stage pipeline: what each stage holds this cycle" className="canvas-svg wide">
         {arrows.map((from, i) => (
           <path key={i} className="wire wire-on" d={`M${boxX(from) + BOX_W / 2} 40C${boxX(from) + BOX_W / 2} 8 ${boxX(2) + BOX_W / 2} 8 ${boxX(2) + BOX_W / 2} 40`} />
@@ -50,9 +46,6 @@ export function PipelineCanvas({ state, events, states }: { state: PipelineState
           <li key={i} className={`note-${e.kind}`}><strong>{e.kind}</strong> {e.detail}</li>
         ))}
       </ul>
-
-      <DiagramTable diagram={diagram} nowCycle={state.cycle} />
-      <p className="pipe-legend">* means the instruction waits in that stage for another cycle. A squashed instruction was fetched on the wrong path and thrown away.</p>
     </div>
   );
 }
