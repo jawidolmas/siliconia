@@ -3,7 +3,7 @@ import type { Element } from "./elements";
 
 const LABEL_W = 78;
 const CELL = 38;
-const ROW = 34;
+const ROW = 30;
 const PAD = 22;
 
 interface Row {
@@ -13,7 +13,7 @@ interface Row {
 }
 
 /** Timing diagram. Inputs are the stimulus for the whole run (future part faded). Everything else is what the engine settled to. */
-export function Waveform({ element, state, states }: { element: Element; state: SeqState; states: SeqState[] }) {
+export function Waveform({ element, state, states, onToggle }: { element: Element; state: SeqState; states: SeqState[]; onToggle?: (name: string, t: number) => void }) {
   const T = state.ticks;
   const inputs: Row[] = element.netlist.inputs.map((n) => ({ net: n, label: n, kind: "in" as const }));
   const clk = inputs.find((r) => r.net === "CLK");
@@ -36,7 +36,7 @@ export function Waveform({ element, state, states }: { element: Element; state: 
 
   return (
     <div className="lg-scroll">
-      <svg viewBox={`0 0 ${width} ${height}`} style={{ width: "100%", minWidth: Math.min(width, 640) }} role="img" aria-label={`Timing diagram, tick ${state.cycle + 1} of ${T}`} className="canvas-svg lg-svg">
+      <svg viewBox={`0 0 ${width} ${height}`} style={{ width: "100%", minWidth: Math.min(width, 640), maxWidth: width }} role="group" aria-label={`Timing diagram, tick ${state.cycle + 1} of ${T}`} className="canvas-svg lg-svg">
         {Array.from({ length: T + 1 }, (_, t) => (
           <line key={t} x1={xOf(t)} x2={xOf(t)} y1={PAD - 6} y2={height - 12} className={t % 2 === 0 ? "lg-grid" : "lg-grid lg-grid-minor"} />
         ))}
@@ -78,6 +78,15 @@ export function Waveform({ element, state, states }: { element: Element; state: 
             </g>
           );
         })}
+        {onToggle && rows.map((r, i) => r.kind === "in" && element.data.includes(r.net) && Array.from({ length: T }, (_, t) => {
+          const on = state.stimulus[r.net]?.[t] === "1";
+          return (
+            <rect key={`${r.net}-${t}`} x={xOf(t) + 1} y={PAD + i * ROW + 2} width={CELL - 2} height={ROW - 6} rx="3" className="sq-hit"
+              role="switch" aria-checked={on} aria-label={`${r.net} at tick ${t}`} tabIndex={0}
+              onClick={() => onToggle(r.net, t)}
+              onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onToggle(r.net, t); } }} />
+          );
+        }))}
         <rect x={xOf(state.cycle)} y={PAD - 6} width={CELL} height={height - PAD - 6} className="lg-now" aria-hidden="true" />
       </svg>
     </div>
