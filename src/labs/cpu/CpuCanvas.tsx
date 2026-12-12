@@ -1,7 +1,7 @@
 import type { CpuState } from "./engine";
 import { hex } from "./engine";
 
-/** Draws the datapath from engine state only. Active wires are solid and thick; idle wires are dashed. */
+/** Draws the datapath from engine state only. Active wires are solid and thick; idle wires are dashed. The program listing is in the dock and assembly errors are in the setup. */
 export function CpuCanvas({ state }: { state: CpuState }) {
   const t = state.last;
   const c = t?.ctrl;
@@ -18,8 +18,6 @@ export function CpuCanvas({ state }: { state: CpuState }) {
   const w = (a: boolean) => (a ? "wire wire-on" : "wire");
   const b = (a: boolean) => (a ? "blk blk-on" : "blk");
   return (
-    <div className="cpu">
-      {state.error && <p className="error" role="alert">{state.error}</p>}
       <svg viewBox="0 0 760 330" role="img" aria-label="Single-cycle RISC-V datapath" className="canvas-svg wide">
         <path d="M80 145H110" className={w(on.fetch)} />
         <path d="M210 130L225 130L225 55L240 55" className={w(on.fetch)} />
@@ -72,16 +70,5 @@ export function CpuCanvas({ state }: { state: CpuState }) {
         <text x="700" y="165" className="t-name" textAnchor="middle">WB</text>
         <text x="700" y="184" className="t-small" textAnchor="middle">{t?.wbValue ?? ""}</text>
       </svg>
-
-      <ol className="listing" aria-label="Program">
-        {state.listing.map((line, i) => (
-          <li key={i} className={i * 4 === state.pc ? "next" : t && i * 4 === t.pc ? "ran" : ""}>
-            <span className="addr">{hex(i * 4, 4)}</span>
-            <code>{line}</code>
-            <span className="tag">{i * 4 === state.pc ? "next" : t && i * 4 === t.pc ? "last run" : ""}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
   );
 }
