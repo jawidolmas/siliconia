@@ -1,65 +1,81 @@
-import { hex, type CacheState } from "./cacheEngine";
+import { ADDR_BITS, hex, type CacheState } from "./cacheEngine";
+import "./cache.css";
 
-/** Draws the cache from engine state only. The selected set is outlined; hit and filled ways carry text labels. */
+const WAY_W = 96, ROW_H = 38, LABEL_W = 56, COL_GAP = 20, PER_ROW = 8, PER_COL = 16, TOP = 112;
+
+/** Draws the address split, the sets and the ways from engine state only.
+ *  Many sets wrap into columns and many ways wrap into rows, so every geometry fits. */
 export function CacheCanvas({ state }: { state: CacheState }) {
   const c = state.cfg;
   const t = state.last;
-  const a = t?.access.addr ?? 0;
-  const bits = a.toString(2).padStart(16, "0");
-  const tagB = bits.slice(0, c.tagBits);
-  const idxB = bits.slice(c.tagBits, c.tagBits + c.indexBits);
-  const offB = bits.slice(c.tagBits + c.indexBits);
-  const total = state.hits + state.misses;
+  const bits = (t?.access.addr ?? 0).toString(2).padStart(ADDR_BITS, "0");
+  const perRow = Math.min(c.ways, PER_ROW) || 1;
+  const setW = LABEL_W + perRow * WAY_W;
+  const setH = Math.ceil(c.ways / perRow) * ROW_H || ROW_H;
+  const cols = Math.max(1, Math.ceil(state.sets.length / PER_COL));
+  const perCol = Math.max(1, Math.ceil(state.sets.length / cols));
+  const gridW = cols * setW + (cols - 1) * COL_GAP;
+  const width = Math.max(600, gridW + 24);
+  const height = TOP + perCol * setH + 12;
+  const left = (width - gridW) / 2;
+  const addrX = (width - 576) / 2;
+
+  const fields = [
+    { name: "tag", n: c.tagBits, from: 0, x: 0, w: 176, sub: t ? hex(t.tag) : "" },
+    { name: "index", n: c.indexBits, from: c.tagBits, x: 184, w: 120, sub: t ? `set ${t.index}` : "" },
+    { name: "offset", n: c.offsetBits, from: c.tagBits + c.indexBits, x: 312, w: 104, sub: t ? `byte ${t.offset}` : "" },
+  ];
+
+  let wire = "";
+  if (t) {
+    const col = Math.floor(t.index / perCol);
+    const x = left + col * (setW + COL_GAP);
+    const y = TOP + (t.index % perCol) * setH + setH / 2;
+    wire = `M${addrX + 244} 62V80H${x - 6}V${y}H${x + 4}`;
+  }
+
   return (
-    <div className="cpu">
-      {state.error && <p className="error" role="alert">{state.error}</p>}
-      <div className="addrbar" aria-label="Address split">
-        <div className="seg"><small>tag ({c.tagBits} bits)</small>{t ? tagB : "-"}<small>{t ? hex(t.tag) : ""}</small></div>
-        <div className="seg"><small>index ({c.indexBits} bits)</small>{t ? (c.indexBits ? idxB : "none") : "-"}<small>{t ? `set ${t.index}` : ""}</small></div>
-        <div className="seg"><small>offset ({c.offsetBits} bits)</small>{t ? offB : "-"}<small>{t ? `byte ${t.offset}` : ""}</small></div>
-        <div className="seg result"><small>last access</small>{t ? (t.hit ? "HIT" : "MISS") : "-"}<small>{t ? `${t.access.kind === "W" ? "write" : "read"} ${hex(t.access.addr, 4)}` : ""}</small></div>
-      </div>
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Cache with ${state.sets.length} sets of ${c.ways} ways`} className="canvas-svg wide cache">
+      {fields.map((f) => (
+        <g key={f.name}>
+          <text x={addrX + f.x + f.w / 2} y="14" textAnchor="middle" className="t-small">{f.name} ({f.n} bits)</text>
+          <rect x={addrX + f.x} y="20" width={f.w} height="42" rx="4" className={t && f.n > 0 ? "blk blk-on" : "blk"} />
+          <text x={addrX + f.x + f.w / 2} y="37" textAnchor="middle" className="t-val">{t && f.n > 0 ? bits.slice(f.from, f.from + f.n) : "-"}</text>
+          <text x={addrX + f.x + f.w / 2} y="54" textAnchor="middle" className="t-small">{f.sub}</text>
+        </g>
+      ))}
+      <text x={addrX + 500} y="14" textAnchor="middle" className="t-small">{t ? `${t.access.kind === "W" ? "write" : "read"} ${hex(t.access.addr, 4)}` : "last access"}</text>
+      <rect x={addrX + 424} y="20" width="152" height="42" rx="4" className={!t ? "blk" : t.hit ? "blk cache-hit" : "blk cache-miss"} />
+      <text x={addrX + 500} y="37" textAnchor="middle" className="t-val">{!t ? "-" : t.hit ? "✓ HIT" : "✕ MISS"}</text>
+      <text x={addrX + 500} y="54" textAnchor="middle" className="t-small">{t?.missKind ?? ""}</text>
 
-      <div className="stats" aria-label="Totals">
-        <span>hits {state.hits}</span>
-        <span>misses {state.misses}</span>
-        <span>hit rate {total ? ((state.hits / total) * 100).toFixed(1) + "%" : "-"}</span>
-        <span>conflict {state.conflict}</span>
-        <span>capacity {state.capacity}</span>
-      </div>
+      {wire && <path d={wire} className="wire wire-on" />}
 
-      <div className="sets" role="table" aria-label="Cache contents">
-        {state.sets.map((lines, si) => (
-          <div key={si} className={t && t.index === si ? "set-row sel" : "set-row"} role="row">
-            <span className="set-label">{c.sets === 1 ? "all lines" : `set ${si}`}</span>
+      {state.sets.map((lines, si) => {
+        const x = left + Math.floor(si / perCol) * (setW + COL_GAP);
+        const y = TOP + (si % perCol) * setH;
+        const chosen = t?.index === si;
+        return (
+          <g key={si} data-set={si} data-selected={chosen || undefined}>
+            {chosen && <rect x={x} y={y} width={setW} height={setH} rx="5" className="cache-set" />}
+            <text x={x + LABEL_W / 2 + 2} y={y + setH / 2 + 4} textAnchor="middle" className={chosen ? "t-val" : "t-small"}>{c.sets === 1 ? "all" : `set ${si}`}</text>
             {lines.map((l, wi) => {
-              const sel = t && t.index === si && t.way === wi;
-              const cls = !l.valid ? "way empty" : sel ? (t!.hit ? "way hit" : "way fill") : "way";
+              const wx = x + LABEL_W + (wi % perRow) * WAY_W;
+              const wy = y + Math.floor(wi / perRow) * ROW_H;
+              const used = chosen && t!.way === wi;
+              const cls = used ? (t!.hit ? "cache-way cache-hit" : "cache-way cache-fill") : l.valid ? "cache-way" : "cache-way cache-empty";
+              const note = used ? (t!.hit ? "= HIT" : "FILL") : chosen && l.valid ? "≠" : "";
               return (
-                <div key={wi} className={cls} role="cell">
-                  {l.valid ? `tag ${hex(l.tag)}` : "empty"}
-                  <small>
-                    {l.valid ? `V${l.dirty ? " D" : ""}` : ""}
-                    {sel ? (t!.hit ? " hit" : ` filled${t!.evicted ? `, evicted ${hex(t!.evicted.tag)}${t!.evicted.dirty ? " (dirty)" : ""}` : ""}`) : ""}
-                  </small>
-                </div>
+                <g key={wi} data-way={wi}>
+                  <rect x={wx + 3} y={wy + 3} width={WAY_W - 6} height={ROW_H - 6} rx="4" className={cls} />
+                  <text x={wx + WAY_W / 2} y={wy + 17} textAnchor="middle" className={l.valid ? "t-val" : "t-small"}>{l.valid ? `tag ${hex(l.tag)}` : "empty"}</text>
+                  <text x={wx + WAY_W / 2} y={wy + 30} textAnchor="middle" className="t-small">{l.valid ? [`V${l.dirty ? " D" : ""}`, note].filter(Boolean).join(" · ") : ""}</text>
+                </g>
               );
             })}
-          </div>
-        ))}
-      </div>
-
-      <p className="note">Functional model: it shows which accesses hit or miss, not real timing. AMAT uses the hit time and miss penalty you set, which are assumptions. V means valid, D means dirty.</p>
-
-      <ol className="listing scroll" aria-label="Access list">
-        {state.accesses.map((x, i) => (
-          <li key={i} className={i === state.next ? "next" : i === state.next - 1 ? "ran" : ""}>
-            <span className="addr">{i + 1}</span>
-            <code>{x.text}</code>
-            <span className="tag wide">{i < state.outcomes.length ? state.outcomes[i] : i === state.next ? "next" : ""}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
+          </g>
+        );
+      })}
+    </svg>
   );
 }
