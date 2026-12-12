@@ -15,6 +15,7 @@
 .ws-inspector { border-left: 1px solid var(--border); display: flex; flex-direction: column; }
 .ws-side-title { margin: 0 0 var(--space-3); font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); }
 .ws-setup label { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-3); color: var(--muted); font-size: var(--text-xs); }
+.ws-setup label.ws-check { flex-direction: row; align-items: center; gap: var(--space-2); color: var(--ink); font-size: var(--text-sm); }
 .ws-setup .ws-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
 .ws-field-error { margin: calc(-1 * var(--space-2)) 0 var(--space-3); color: var(--danger); font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
 .ws-field-error::before { content: "✕ "; }
