@@ -1,4 +1,5 @@
 import type { Fidelity } from "../engine/types";
+import { Badge } from "./Badge";
 
 const text: Record<Fidelity, string> = {
   conceptual: "Conceptual model",
@@ -9,9 +10,5 @@ const text: Record<Fidelity, string> = {
 const glyph: Record<Fidelity, string> = { conceptual: "○", functional: "◔", "cycle-accurate": "◑", rtl: "●" };
 
 export function FidelityBadge({ fidelity }: { fidelity: Fidelity }) {
-  return (
-    <span className="badge" title="How faithfully this model represents real hardware">
-      <span aria-hidden="true">{glyph[fidelity]}</span> {text[fidelity]}
-    </span>
-  );
+  return <Badge glyph={glyph[fidelity]} title="How faithfully this model represents real hardware">{text[fidelity]}</Badge>;
 }
