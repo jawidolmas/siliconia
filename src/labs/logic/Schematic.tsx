@@ -109,7 +109,7 @@ function NodeView({ n, nets, changed, unknown, mismatch, expected, delayOf }: No
     return (
       <g transform={`translate(${n.x},${n.y})`} className={flash ? "lg-changed" : undefined} style={flash ? { animationDelay: `${Math.max(0, delayOf(n.net, n.col) - 0.1)}s` } : undefined}>
         <GateSymbol type={n.gate.type} h={n.h} pins={n.pins} on={v === 1 && !x} size={n.gate.size} />
-        <text x={30} y={-7} textAnchor="middle" className="lg-gate-label">{n.net} · {n.gate.type === "LUT" ? `LUT${n.gate.size ?? n.pins} ${hex(n.gate.lut ?? 0, n.pins)}` : n.gate.type}</text>
+        <text x={30} y={-7} textAnchor="middle" className="lg-gate-label">{n.net} · {n.gate.type === "LUT" ? `LUT${n.gate.size ?? n.pins} ${hex(n.gate.lut ?? 0, n.pins)}` : n.gate.type} · <tspan className={`lg-gate-state${v === 1 && !x ? " lg-gate-state-on" : ""}`}>{x ? "?" : v === 1 ? "HIGH" : "OFF"}</tspan></text>
       </g>
     );
   }
