@@ -11,7 +11,8 @@ import { RamCanvas } from "./ram/RamCanvas";
 import { RamControls } from "./ram/RamControls";
 import { pipelineEngine, type PipelineConfig, type PipelineState } from "./pipeline/engine";
 import { PipelineCanvas } from "./pipeline/PipelineCanvas";
-import { PipelineControls, PIPELINE_DEFAULT } from "./pipeline/PipelineControls";
+import { PipelineDock } from "./pipeline/PipelineDock";
+import { PipelineSetup, PIPELINE_DEFAULT } from "./pipeline/PipelineSetup";
 import { cacheEngine, DEFAULT_CONFIG as CACHE_DEFAULT, type CacheConfig, type CacheState } from "./cache/cacheEngine";
 import { CacheCanvas } from "./cache/CacheCanvas";
 import { CacheControls } from "./cache/CacheControls";
@@ -49,7 +50,7 @@ export interface LabDefinition<S extends BaseState, C> {
   /** Workspace slot: the left column (code, options or parts). A lab with a `Setup` is shown in the workspace. `state` lets it show errors beside the field that caused them. */
   Setup?: ComponentType<{ config: C; setConfig: (c: C) => void; state: S }>;
   /** Workspace slot: the strip under the canvas (listing, table, diagram, log). */
-  Dock?: { title: string; View: ComponentType<{ state: S; events: SimEvent[] }> };
+  Dock?: { title: string; /** Starting height in px. Defaults to the shared dock height. */ height?: number; View: ComponentType<{ state: S; events: SimEvent[]; states?: S[]; config?: C }> };
 }
 
 /** Labs with a `Setup` slot use the shared workspace layout. The rest keep the old layout until they are moved. */
@@ -124,7 +125,8 @@ const pipelineLab: LabDefinition<PipelineState, PipelineConfig> = {
   engine: pipelineEngine,
   defaultConfig: PIPELINE_DEFAULT,
   Canvas: PipelineCanvas,
-  Controls: PipelineControls,
+  Setup: PipelineSetup,
+  Dock: { title: "Cycle diagram and comparison", height: 240, View: PipelineDock },
 };
 
 const logicLab: LabDefinition<LogicState, LogicConfig> = {
