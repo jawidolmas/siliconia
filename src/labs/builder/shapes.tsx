@@ -25,7 +25,7 @@ export function PartSymbol({ kind, value }: { kind: Kind; value: number | null }
   if (kind.startsWith("MUX") || kind.startsWith("DEC")) {
     const isMux = kind.startsWith("MUX");
     return (
-      <g>
+      <g className={isMux && value === 1 ? "lg-gate-on" : undefined}>
         <path d={isMux ? `M0,0 L${w},14 V${h - 14} L0,${h} Z` : `M0,0 H${w} V${h} H0 Z`} className="lg-body bd-block" />
         {/* The MUX bottom edge slopes, so a short stub joins each select pin to it. */}
         {isMux && inputs.filter((p) => p.bottom).map((p) => <line key={p.label} x1={p.x} x2={p.x} y1={h - (14 * p.x) / w} y2={h} className="lg-lead" />)}
