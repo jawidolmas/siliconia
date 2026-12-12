@@ -59,4 +59,21 @@ describe("board builder", () => {
     expect(a.state.inputs).toEqual([0, 1]);
     expect(builderEngine.step(builderEngine.step(a.state).state).halted).toBe(true);
   });
+  it("reports which pins changed and the gate level of each part, so the board can play the flow", () => {
+    const b = make(["IN", "NOT", "NOT", "NOT", "OUT"], [[1, 2, 0], [2, 3, 0], [3, 4, 0], [4, 5, 0]]);
+    expect(solve(b, [1]).levels).toEqual({ 2: 1, 3: 2, 4: 3 });
+    // Sweep mode: stepping to the next input row reports every pin that flipped.
+    const s = builderEngine.init(b);
+    expect(s.changed).toEqual([]);
+    const next = builderEngine.step(s).state;
+    expect(next.changed.sort()).toEqual(["1:0", "2:0", "3:0", "4:0"]);
+    expect(next.levels).toEqual({ 2: 1, 3: 2, 4: 3 });
+    // Trace mode: the first step also sends the switch value down its wire, then each step reports one gate level.
+    let t = builderEngine.init({ ...b, trace: true, parts: b.parts.map((p) => (p.id === 1 ? { ...p, on: true } : p)) });
+    t = builderEngine.step(t).state;
+    expect(t.changed).toEqual(["1:0", "2:0"]);
+    t = builderEngine.step(t).state;
+    expect(t.changed).toEqual(["3:0"]);
+    expect(t.levels).toEqual({ 3: 0 });
+  });
 });
