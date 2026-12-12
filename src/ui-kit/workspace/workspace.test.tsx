@@ -7,6 +7,7 @@ import { clampView, FIT, MAX_SCALE, MIN_SCALE, panBy, zoomAbout } from "./viewMa
 import { Workspace } from "./Workspace";
 
 const cpu = labs.find((l) => l.id === "cpu")!;
+const pipeline = labs.find((l) => l.id === "pipeline")!;
 const el = (tagName: string, role?: string) => ({ tagName, getAttribute: (n: string) => (n === "role" ? role ?? null : null) });
 
 describe("shortcuts", () => {
@@ -71,6 +72,18 @@ describe("workspace", () => {
     expect(usesWorkspace(cpu)).toBe(true);
     expect(cpu.Controls).toBeUndefined();
     expect(cpu.Dock?.title).toBe("Program listing");
+  });
+  it("is used by the pipeline lab: program and options in setup, diagram and comparison in the dock", () => {
+    expect(usesWorkspace(pipeline)).toBe(true);
+    expect(pipeline.Controls).toBeUndefined();
+    const m = html(<Workspace lab={pipeline} picker={null} />);
+    for (const w of ["Program", "Forwarding", "Hazard detection", "Branches", "Cycle diagram", "Compare", "Predict not taken"]) expect(m).toContain(w);
+    expect(m).not.toContain("Compare two configurations");
+  });
+  it("puts the pipeline assembly error beside the program field, not on the canvas", () => {
+    const m = html(<Workspace lab={{ ...pipeline, defaultConfig: { ...pipeline.defaultConfig, source: "frobnicate x1" } }} picker={null} />);
+    expect(m).toContain("ws-field-error");
+    expect(m).not.toContain('class="error"');
   });
   it("renders toolbar, setup, canvas, event line, dock and inspector tabs", () => {
     const m = html(<Workspace lab={cpu} picker={<span>picker</span>} />);
