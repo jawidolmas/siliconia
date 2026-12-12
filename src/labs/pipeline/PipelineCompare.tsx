@@ -47,15 +47,14 @@ export function PipelineCompare({ config }: { config: PipelineConfig }) {
   const window = (r: RunSummary) => buildDiagram(r.states.slice(0, DIAGRAM_CYCLES + 1), DIAGRAM_CYCLES, 12);
 
   return (
-    <details className="cmp">
-      <summary>Compare two configurations</summary>
+    <div className="cmp">
       <p className="pipe-note">
         Runs the assembled program to the end on each side, with hazard detection on, so both sides must compute the same answer. Press Assemble and reset to compare an edited program.
       </p>
       <div className="config-row wrap">
-        <SetupPicker title="A (the setup above)" setup={a} onChange={setA} />
+        <SetupPicker title="A (the current setup)" setup={a} onChange={setA} />
         <SetupPicker title="B" setup={b} onChange={setB} />
-        <button onClick={() => setA({ forwarding: config.forwarding, branch: config.branch })}>Copy A from the setup above</button>
+        <button onClick={() => setA({ forwarding: config.forwarding, branch: config.branch })}>Copy A from Setup</button>
       </div>
       <p className="cmp-verdict" role="status">{verdict}</p>
       <table className="cmp-table" aria-label="Comparison of the two setups">
@@ -75,6 +74,6 @@ export function PipelineCompare({ config }: { config: PipelineConfig }) {
           <div><h4>B, first {DIAGRAM_CYCLES} cycles</h4><DiagramTable diagram={window(cmp.b)} label="Pipeline diagram for setup B" /></div>
         </div>
       )}
-    </details>
+    </div>
   );
 }
