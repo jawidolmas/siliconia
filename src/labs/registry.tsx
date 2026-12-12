@@ -24,7 +24,8 @@ import { LogicSetup } from "./logic/LogicSetup";
 import { TruthTable } from "./logic/TruthTable";
 import { techEngine, TECH_DEFAULT, type TechState } from "./techmap/engine";
 import { TechCanvas } from "./techmap/TechCanvas";
-import { TechControls } from "./techmap/TechControls";
+import { TechSetup } from "./techmap/TechSetup";
+import { TechDock } from "./techmap/TechDock";
 import { seqEngine, SEQ_DEFAULT, type SeqConfig, type SeqState } from "./sequential/engine";
 import { SeqCanvas } from "./sequential/SeqCanvas";
 import { SeqSetup } from "./sequential/SeqSetup";
@@ -167,7 +168,8 @@ const techLab: LabDefinition<TechState, LogicConfig> = {
   engine: techEngine,
   defaultConfig: TECH_DEFAULT,
   Canvas: TechCanvas,
-  Controls: TechControls,
+  Setup: TechSetup,
+  Dock: { title: "Cost comparison and truth table", height: 260, View: TechDock },
 };
 
 const builderLab: LabDefinition<BuilderState, Board> = {
