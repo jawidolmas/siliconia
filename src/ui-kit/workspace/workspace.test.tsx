@@ -11,6 +11,7 @@ const pipeline = labs.find((l) => l.id === "pipeline")!;
 const ram = labs.find((l) => l.id === "ram")!;
 const cache = labs.find((l) => l.id === "cache")!;
 const logic = labs.find((l) => l.id === "logic")!;
+const seq = labs.find((l) => l.id === "sequential")!;
 const el = (tagName: string, role?: string) => ({ tagName, getAttribute: (n: string) => (n === "role" ? role ?? null : null) });
 
 describe("shortcuts", () => {
@@ -121,6 +122,12 @@ describe("workspace", () => {
     expect(logic.Controls).toBeUndefined();
     const m = html(<Workspace lab={logic} picker={null} />);
     for (const w of ["Circuit", "Sweep order", "Inject fault on", "Truth table", "HIGH"]) expect(m).toContain(w);
+  });
+  it("is used by the latches lab: element and examples in setup, clickable waveforms in the dock", () => {
+    expect(usesWorkspace(seq)).toBe(true);
+    expect(seq.Controls).toBeUndefined();
+    const m = html(<Workspace lab={seq} picker={null} />);
+    for (const w of ["Element", "Examples", "Waveforms", 'role="switch"']) expect(m).toContain(w);
   });
   it("renders toolbar, setup, canvas, event line, dock and inspector tabs", () => {
     const m = html(<Workspace lab={cpu} picker={<span>picker</span>} />);
