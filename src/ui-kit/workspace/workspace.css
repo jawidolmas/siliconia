@@ -37,6 +37,7 @@
 
 /* Inside the inspector, lists use the whole tab panel instead of scrolling on their own. */
 .ws-inspector .k-tabpanel { flex: 1; min-height: 0; overflow: auto; }
+.ws-inspector .k-tablist { gap: var(--space-3); }
 .ws-inspector .events { max-height: none; overflow: visible; }
 .ws-explain { margin: 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
 .ws-inspector dl { margin: 0 0 var(--space-3); }
