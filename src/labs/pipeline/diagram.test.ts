@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Runner } from "../../engine/runner";
 import { buildDiagram } from "./diagram";
 import { pipelineEngine, type PipelineConfig } from "./engine";
-import { PIPELINE_DEFAULT, PIPELINE_SAMPLE } from "./PipelineControls";
+import { PIPELINE_DEFAULT, PIPELINE_SAMPLE } from "./PipelineSetup";
 
 const states = (config: PipelineConfig, steps = 100) => {
   const r = new Runner(pipelineEngine, config);
