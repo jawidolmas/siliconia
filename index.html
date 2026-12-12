@@ -9,6 +9,23 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // If the app fails before it can draw (a script that does not load or throws on start), say so instead of showing a blank page.
+      (function () {
+        function show(text) {
+          var root = document.getElementById("root");
+          if (!root || root.firstChild) return;
+          var box = document.createElement("pre");
+          box.style.cssText = "white-space:pre-wrap;margin:48px auto;max-width:720px;padding:12px;font:14px/20px monospace;border:1px solid";
+          box.textContent = "Siliconia could not start.\n\n" + text;
+          root.appendChild(box);
+        }
+        window.addEventListener("error", function (e) {
+          show(e.message ? e.message + (e.filename ? "\n" + e.filename : "") : "A script failed to load: " + ((e.target && (e.target.src || e.target.href)) || "unknown"));
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) { show(String((e.reason && e.reason.stack) || e.reason)); });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
