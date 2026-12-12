@@ -16,10 +16,12 @@ import { PipelineDock } from "./pipeline/PipelineDock";
 import { PipelineSetup, PIPELINE_DEFAULT } from "./pipeline/PipelineSetup";
 import { cacheEngine, DEFAULT_CONFIG as CACHE_DEFAULT, type CacheConfig, type CacheState } from "./cache/cacheEngine";
 import { CacheCanvas } from "./cache/CacheCanvas";
-import { CacheControls } from "./cache/CacheControls";
+import { CacheSetup } from "./cache/CacheSetup";
+import { CacheStats } from "./cache/CacheStats";
 import { logicEngine, LOGIC_DEFAULT, type LogicConfig, type LogicState } from "./logic/engine";
 import { LogicCanvas } from "./logic/LogicCanvas";
-import { LogicControls } from "./logic/LogicControls";
+import { LogicSetup } from "./logic/LogicSetup";
+import { TruthTable } from "./logic/TruthTable";
 import { techEngine, TECH_DEFAULT, type TechState } from "./techmap/engine";
 import { TechCanvas } from "./techmap/TechCanvas";
 import { TechControls } from "./techmap/TechControls";
@@ -116,7 +118,8 @@ const cacheLab: LabDefinition<CacheState, CacheConfig> = {
   engine: cacheEngine,
   defaultConfig: CACHE_DEFAULT,
   Canvas: CacheCanvas,
-  Controls: CacheControls,
+  Setup: CacheSetup,
+  Dock: { title: "Hit statistics", height: 220, View: CacheStats },
 };
 
 const pipelineLab: LabDefinition<PipelineState, PipelineConfig> = {
@@ -139,7 +142,8 @@ const logicLab: LabDefinition<LogicState, LogicConfig> = {
   engine: logicEngine,
   defaultConfig: LOGIC_DEFAULT,
   Canvas: LogicCanvas,
-  Controls: LogicControls,
+  Setup: LogicSetup,
+  Dock: { title: "Truth table", height: 220, View: TruthTable },
 };
 
 const sequentialLab: LabDefinition<SeqState, SeqConfig> = {
