@@ -14,7 +14,7 @@
 .lg-edge-label { font: 700 11px var(--font-sans); fill: var(--ink); }
 .lg-tick { font: 10px var(--font-mono); fill: var(--muted); }
 .lg-tick-now { font-weight: 700; fill: var(--ink); }
-.lg-now { fill: var(--flow-tint); stroke: var(--flow-2); stroke-width: 1.5; pointer-events: none; }
+.lg-now { fill: var(--flow-tint); fill-opacity: .35; stroke: var(--flow-2); stroke-width: 1.5; pointer-events: none; }
 .lg-seg { fill: none; stroke-linecap: square; }
 .lg-seg.lg-v1 { stroke: var(--lg-hi); stroke-width: 3; }
 .lg-seg.lg-v0 { stroke: var(--lg-lo); stroke-width: 2.5; }
@@ -22,16 +22,9 @@
 .lg-xband { fill: color-mix(in srgb, var(--lg-x) 18%, transparent); stroke: var(--lg-x); stroke-dasharray: 3 3; }
 .lg-xtext { font: 700 13px var(--font-mono); fill: var(--lg-x); }
 
-.sq-controls { display: flex; flex-direction: column; gap: 10px; }
-.sq-controls .config-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
-.sq-controls label { display: inline-flex; flex-direction: column; gap: 2px; font-size: 13px; }
-.sq-wave { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sq-wave-name { width: 36px; font: 600 13px var(--font-mono); }
-.sq-cells { display: grid; grid-template-columns: repeat(16, minmax(22px, 1fr)); gap: 3px; flex: 1; min-width: 360px; max-width: 640px; }
-.sq-cell { padding: 4px 0; border: 2px solid var(--ink); border-radius: 4px; font: 600 12px var(--font-mono); cursor: pointer; color: var(--ink); }
-.sq-cell.lg-v1 { background: color-mix(in srgb, var(--hot-glow) 40%, var(--surface)); }
-.sq-cell.lg-v0 { background: color-mix(in srgb, var(--lg-lo) 14%, transparent); border-style: dashed; }
-.sq-cell:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
-.sq-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .sq-chip { padding: 5px 10px; border: 1px solid var(--ink); border-radius: 999px; background: transparent; color: var(--ink); font-size: 13px; cursor: pointer; }
 .sq-chip:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.sq-hit { fill: transparent; stroke: var(--border); stroke-dasharray: 3 3; cursor: pointer; }
+.sq-hit:hover { stroke: var(--ink); }
+.sq-hit:focus-visible { outline: 2px solid var(--brand); stroke: var(--brand); }
+.sq-hint { margin: 0 0 var(--space-1); }
