@@ -10,7 +10,6 @@ import { buildMissionPlan, MISSIONS, type MissionStepState } from "../mission";
 import { defaultStore, type ProgressStore } from "../progress";
 import { useProgressData } from "../progress/useProgressData";
 import { buildHomeActions, type HomeAction } from "./actions";
-import { DataPanel } from "./DataPanel";
 import "../arena/arena.css";
 import "./home.css";
 
@@ -131,7 +130,6 @@ export function Home({ onOpenLab, onOpenChallenge, onOpenLesson, onOpenDaily, st
         <button onClick={onOpenDaily}>Open the daily loop <ArrowIcon /></button>
       </section>
 
-      <DataPanel data={data} store={store} onChanged={refresh} />
     </div>
   );
 }
