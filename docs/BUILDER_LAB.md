@@ -5,6 +5,9 @@ Drag-and-drop board. Fidelity: functional (no gate delays).
 ## Parts
 Switch (max 6), lamp, NOT, AND, OR, NAND, NOR, XOR, XNOR, 2:1 MUX, 4:1 MUX, 2→4 and 3→8 decoder. 40 parts max.
 
+## Layout
+Setup column: goal and check, parts palette, the selected part (replace or delete), clear board, trace option. Canvas: the board fills the whole middle of the screen. Parts keep a fixed size (1.5 screen pixels per board unit); the board gets as large as the canvas, and scales down only when the parts need more room. It zooms and pans like every lab. No dock: the truth table is the first inspector tab, compact, with a sticky header, scrolling both ways, and a ✕ on every row that misses the goal. Pressing a pin, part or wire works the board; pressing the empty background pans the canvas.
+
 ## Use
 - Drag from palette to board. Keyboard: focus a palette button, press Enter.
 - Wire: drag pin to pin, or click both pins. One wire per input pin.
