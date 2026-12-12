@@ -84,7 +84,7 @@ export function Home({ onOpenLab, onOpenChallenge, onOpenLesson, onOpenDaily, st
               <>
                 <strong>{a.title}</strong>
                 <p className="note">{a.detail}</p>
-                <button className="primary" onClick={() => run(a)}>{a.label} <ArrowIcon /></button>
+                <button className={a === cards.find(Boolean) ? "primary" : undefined} onClick={() => run(a)}>{a.label} <ArrowIcon /></button>
               </>
             ) : <p className="note">{empty[slots[i]]}</p>}
           </article>
@@ -112,7 +112,7 @@ export function Home({ onOpenLab, onOpenChallenge, onOpenLesson, onOpenDaily, st
               </div>
               <div className="step-act">
                 {s.done && <span className="step-state done"><CheckIcon /> Done this week</span>}
-                <button className={s.current ? "primary" : undefined} onClick={() => void openMissionStep(s)}>
+                <button onClick={() => void openMissionStep(s)}>
                   {s.kind === "lab" ? `Open the ${LAB_LABEL[s.lab ?? mission.mission.lab]} lab` : s.done || s.passedBefore ? "Open again" : "Open the challenge"}
                 </button>
               </div>
