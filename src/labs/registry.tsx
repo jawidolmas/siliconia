@@ -34,6 +34,8 @@ import { SeqDock } from "./sequential/SeqDock";
 import { builderEngine, type BuilderState } from "./builder/engine";
 import { EMPTY, type Board } from "./builder/model";
 import { BuilderCanvas } from "./builder/BuilderCanvas";
+import { BuilderSetup } from "./builder/BuilderSetup";
+import { BuilderTable } from "./builder/BuilderTable";
 
 export const LAB_GROUPS = ["Processor", "Memory", "Logic"] as const;
 export type LabGroup = (typeof LAB_GROUPS)[number];
@@ -56,6 +58,8 @@ export interface LabDefinition<S extends BaseState, C> {
   Setup?: ComponentType<{ config: C; setConfig: (c: C) => void; state: S }>;
   /** Workspace slot: the strip under the canvas (listing, table, diagram, log). */
   Dock?: { title: string; /** Starting height in px. Defaults to the shared dock height. */ height?: number; View: ComponentType<{ state: S; events: SimEvent[]; states?: S[]; config?: C; setConfig?: (c: C) => void }> };
+  /** Workspace slot: a tab in the inspector, first in the list and open by default. For a table that can grow tall or wide, so the canvas keeps the whole middle of the screen. */
+  Side?: { title: string; View: ComponentType<{ state: S; events: SimEvent[]; states?: S[]; config?: C; setConfig?: (c: C) => void }> };
 }
 
 /** Labs with a `Setup` slot use the shared workspace layout. The rest keep the old layout until they are moved. */
@@ -180,6 +184,8 @@ const builderLab: LabDefinition<BuilderState, Board> = {
   engine: builderEngine,
   defaultConfig: EMPTY,
   Canvas: BuilderCanvas,
+  Setup: BuilderSetup,
+  Side: { title: "Truth table", View: BuilderTable },
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
