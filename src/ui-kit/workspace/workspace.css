@@ -1,5 +1,5 @@
 /* Lab workspace (docs/UI_DESIGN.md section 6). The page never scrolls on desktop: each region scrolls by itself. */
-.workspace { height: calc(100dvh - var(--topbar-height)); min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--green-50); overflow: hidden; font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
+.workspace { height: calc(100dvh - var(--topbar-height)); min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--surface); overflow: hidden; font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
 
 .ws-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); min-height: var(--topbar-height); padding: var(--space-1) var(--space-3); background: var(--surface); border-bottom: 1px solid var(--border); }
 .ws-bar-group { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
@@ -7,7 +7,7 @@
 .ws-speed { display: flex; align-items: center; gap: var(--space-2); margin-left: var(--space-2); color: var(--muted); font-size: var(--text-xs); }
 .ws-speed input { width: 96px; }
 .ws-cycle { min-width: 72px; font-family: var(--font-mono); text-align: right; }
-.ws-bar [aria-pressed="true"] { color: var(--green-900); background: var(--green-100); }
+.ws-bar [aria-pressed="true"] { color: var(--ink); background: var(--mint-tint); }
 
 .ws-body { position: relative; display: grid; grid-template-columns: var(--ws-setup) minmax(0, 1fr) var(--ws-inspector); min-height: 0; }
 .ws-setup, .ws-inspector { min-width: 0; min-height: 0; overflow: auto; padding: var(--space-3); background: var(--surface); }
@@ -26,10 +26,10 @@
 .ws-content { position: absolute; inset: 0; display: grid; place-items: center; transform-origin: 0 0; }
 .ws-content > svg { width: 100%; height: 100%; max-width: none; }
 .ws-zoom { position: absolute; right: var(--space-2); bottom: var(--space-2); display: flex; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); cursor: default; }
-.ws-event { margin: 0; overflow: hidden; color: var(--green-900); text-overflow: ellipsis; white-space: nowrap; }
+.ws-event { margin: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 
 .ws-dock { flex: none; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
-.ws-dock-grip { height: var(--space-2); cursor: row-resize; border-bottom: 1px solid var(--border); background: var(--green-50); border-radius: var(--radius-panel) var(--radius-panel) 0 0; touch-action: none; }
+.ws-dock-grip { height: var(--space-2); cursor: row-resize; border-bottom: 1px solid var(--border); background: var(--wash); border-radius: var(--radius-panel) var(--radius-panel) 0 0; touch-action: none; }
 .ws-dock-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); }
 .ws-dock-title { flex: 1; margin: 0; font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); }
 .ws-dock-body { overflow: auto; padding: var(--space-1) var(--space-3) var(--space-3); }
