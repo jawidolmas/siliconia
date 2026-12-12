@@ -1,4 +1,5 @@
-.lg-canvas { --lg-hi: var(--hot); --lg-lo: var(--ink); --lg-bad: var(--danger); display: flex; flex-direction: column; gap: 10px; }
+.lg-canvas, .lg-svg, .lg-table-wrap, .lg-toggle, .lg-legend { --lg-hi: var(--hot); --lg-lo: var(--ink); --lg-bad: var(--danger); }
+.lg-canvas { display: flex; flex-direction: column; gap: 10px; }
 .lg-scroll { overflow-x: auto; }
 .lg-svg { height: auto; display: block; }
 
@@ -77,3 +78,9 @@
 }
 
 .lg-lut-text { font: 700 12px var(--font-mono); fill: var(--ink); }
+
+/* In the workspace the dock is the only scroller, and the setup column is narrow. */
+.ws-dock-body .lg-table-wrap { max-height: none; overflow: visible; border: 0; }
+.ws-setup .lg-legend { flex-direction: column; align-items: flex-start; }
+.ws-setup .lg-note { flex-basis: auto; }
+.ws-setup p.lg-ctl-label { margin: 0 0 var(--space-1); color: var(--muted); font-size: var(--text-xs); }
