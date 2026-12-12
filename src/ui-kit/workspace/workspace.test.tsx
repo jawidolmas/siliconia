@@ -9,6 +9,8 @@ import { Workspace } from "./Workspace";
 const cpu = labs.find((l) => l.id === "cpu")!;
 const pipeline = labs.find((l) => l.id === "pipeline")!;
 const ram = labs.find((l) => l.id === "ram")!;
+const cache = labs.find((l) => l.id === "cache")!;
+const logic = labs.find((l) => l.id === "logic")!;
 const el = (tagName: string, role?: string) => ({ tagName, getAttribute: (n: string) => (n === "role" ? role ?? null : null) });
 
 describe("shortcuts", () => {
@@ -96,6 +98,29 @@ describe("workspace", () => {
     const m = html(<Workspace lab={{ ...ram, defaultConfig: { ...ram.defaultConfig, source: "JUMP" } }} picker={null} />);
     expect(m).toContain("ws-field-error");
     expect(m).not.toContain('class="error"');
+  });
+  it("is used by the cache lab: geometry and trace in setup, hit statistics in the dock", () => {
+    expect(usesWorkspace(cache)).toBe(true);
+    expect(cache.Controls).toBeUndefined();
+    const m = html(<Workspace lab={cache} picker={null} />);
+    for (const w of ["Capacity", "Associativity", "Memory accesses", "Hit statistics", "AMAT", "set 7"]) expect(m).toContain(w);
+  });
+  it("draws every line of the largest cache in all shapes", () => {
+    for (const ways of [1, 2, 8, 0]) {
+      const m = html(<Workspace lab={{ ...cache, defaultConfig: { ...cache.defaultConfig, size: 512, block: 8, ways } }} picker={null} />);
+      expect(m.match(/data-way=/g)).toHaveLength(64);
+    }
+  });
+  it("puts the cache trace error beside the accesses field", () => {
+    const m = html(<Workspace lab={{ ...cache, defaultConfig: { ...cache.defaultConfig, source: "hello" } }} picker={null} />);
+    expect(m).toContain("ws-field-error");
+    expect(m).not.toContain('class="error"');
+  });
+  it("is used by the logic lab: circuit, sweep and fault in setup, truth table in the dock", () => {
+    expect(usesWorkspace(logic)).toBe(true);
+    expect(logic.Controls).toBeUndefined();
+    const m = html(<Workspace lab={logic} picker={null} />);
+    for (const w of ["Circuit", "Sweep order", "Inject fault on", "Truth table", "HIGH"]) expect(m).toContain(w);
   });
   it("renders toolbar, setup, canvas, event line, dock and inspector tabs", () => {
     const m = html(<Workspace lab={cpu} picker={<span>picker</span>} />);
