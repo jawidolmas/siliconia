@@ -27,7 +27,8 @@ import { TechCanvas } from "./techmap/TechCanvas";
 import { TechControls } from "./techmap/TechControls";
 import { seqEngine, SEQ_DEFAULT, type SeqConfig, type SeqState } from "./sequential/engine";
 import { SeqCanvas } from "./sequential/SeqCanvas";
-import { SeqControls } from "./sequential/SeqControls";
+import { SeqSetup } from "./sequential/SeqSetup";
+import { SeqDock } from "./sequential/SeqDock";
 
 import { builderEngine, type BuilderState } from "./builder/engine";
 import { EMPTY, type Board } from "./builder/model";
@@ -53,7 +54,7 @@ export interface LabDefinition<S extends BaseState, C> {
   /** Workspace slot: the left column (code, options or parts). A lab with a `Setup` is shown in the workspace. `state` lets it show errors beside the field that caused them. */
   Setup?: ComponentType<{ config: C; setConfig: (c: C) => void; state: S }>;
   /** Workspace slot: the strip under the canvas (listing, table, diagram, log). */
-  Dock?: { title: string; /** Starting height in px. Defaults to the shared dock height. */ height?: number; View: ComponentType<{ state: S; events: SimEvent[]; states?: S[]; config?: C }> };
+  Dock?: { title: string; /** Starting height in px. Defaults to the shared dock height. */ height?: number; View: ComponentType<{ state: S; events: SimEvent[]; states?: S[]; config?: C; setConfig?: (c: C) => void }> };
 }
 
 /** Labs with a `Setup` slot use the shared workspace layout. The rest keep the old layout until they are moved. */
@@ -154,7 +155,8 @@ const sequentialLab: LabDefinition<SeqState, SeqConfig> = {
   engine: seqEngine,
   defaultConfig: SEQ_DEFAULT,
   Canvas: SeqCanvas,
-  Controls: SeqControls,
+  Setup: SeqSetup,
+  Dock: { title: "Waveforms", height: 240, View: SeqDock },
 };
 
 const techLab: LabDefinition<TechState, LogicConfig> = {
