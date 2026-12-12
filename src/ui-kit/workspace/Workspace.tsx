@@ -23,7 +23,7 @@ const INSPECTOR_TABS = [{ id: "state", label: "State" }, { id: "events", label: 
  *  A lab only supplies content. This component owns the layout, the controls and the keys, so every lab behaves the same. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function Workspace({ lab, picker }: { lab: LabDefinition<any, any>; picker: ReactNode }) {
-  const { Setup, Canvas, Dock: DockSlot } = lab;
+  const { Setup, Canvas, Dock: DockSlot, Side } = lab;
   const [config, setConfig] = useState(lab.defaultConfig);
   // Bumped when a saved experiment is loaded, so the setup remounts and shows the loaded values.
   const [loads, setLoads] = useState(0);
@@ -35,7 +35,9 @@ export function Workspace({ lab, picker }: { lab: LabDefinition<any, any>; picke
 
   const [setupOpen, setSetupOpen] = useState(isWide);
   const [inspectorOpen, setInspectorOpen] = useState(isWide);
-  const [tab, setTab] = useState("state");
+  const tabs = useMemo(() => (Side ? [{ id: "side", label: Side.title }, ...INSPECTOR_TABS] : INSPECTOR_TABS), [Side]);
+  const [tab, setTab] = useState(Side ? "side" : "state");
+  const shownTab = tabs.some((t) => t.id === tab) ? tab : tabs[0].id;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -105,8 +107,10 @@ export function Workspace({ lab, picker }: { lab: LabDefinition<any, any>; picke
         </div>
         {inspectorOpen && (
           <aside className="ws-inspector" aria-label="Inspector">
-            <Tabs label="Inspector views" tabs={INSPECTOR_TABS} value={tab} onChange={setTab}>
-              {tab === "state" ? <StateView rows={lab.engine.inspect(s.frame.state)} /> : tab === "events" ? <EventsView runner={runner} /> : <ExplainView events={events} />}
+            <Tabs label="Inspector views" tabs={tabs} value={shownTab} onChange={setTab}>
+              {shownTab === "side" && Side ? <Side.View state={s.frame.state} events={events} states={states} config={config} setConfig={setConfig} />
+                : shownTab === "state" ? <StateView rows={lab.engine.inspect(s.frame.state)} />
+                : shownTab === "events" ? <EventsView runner={runner} /> : <ExplainView events={events} />}
             </Tabs>
           </aside>
         )}
