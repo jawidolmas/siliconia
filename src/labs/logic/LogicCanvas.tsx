@@ -23,8 +23,8 @@ export function LogicCanvas({ state, states }: { state: LogicState; events?: Sim
         <Schematic layout={layout} nets={state.nets} changed={changed} waveKey={state.cycle} delayOf={delayOf} stuck={state.stuck} mismatch={state.mismatch} expected={state.expected} label={label} />
       </div>
       <p className="lg-legend">
-        <span className="lg-key lg-key1">1 = thick green wire</span>
-        <span className="lg-key lg-key0">0 = thin grey wire</span>
+        <span className="lg-key lg-key1">1 (HIGH) = thick orange wire</span>
+        <span className="lg-key lg-key0">0 (OFF) = thin black wire</span>
         <span className="lg-note">Functional, zero-delay model. The moving wave shows signal order by logic depth, not real gate delays.</span>
       </p>
       <TruthTable state={state} states={states} circuit={circuit} />
