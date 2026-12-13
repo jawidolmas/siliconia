@@ -1,4 +1,5 @@
 import { useRef, useState, type ChangeEvent } from "react";
+import "./data.css";
 import { exportFileName, exportJson, MAX_IMPORT_CHARS, parseImport, summarize, type ImportCounts, type ProgressData, type ProgressStore } from "../progress";
 
 interface Props {
@@ -19,6 +20,7 @@ export function DataPanel({ data, store, onChanged }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  const [resetting, setResetting] = useState(false);
 
   const download = async () => {
     const now = Date.now();
@@ -56,6 +58,14 @@ export function DataPanel({ data, store, onChanged }: Props) {
       : { kind: "ok", text: "Progress imported." });
   };
 
+  const reset = async () => {
+    await store.clear();
+    setResetting(false);
+    setPending(null);
+    await onChanged();
+    setNotice({ kind: "ok", text: "All saved progress, answers and experiments were removed from this browser." });
+  };
+
   return (
     <section className="panel data-panel" aria-label="Your progress data">
       <div className="data-head">
@@ -66,11 +76,15 @@ export function DataPanel({ data, store, onChanged }: Props) {
         <div className="data-buttons">
           <button onClick={() => void download()}>Export progress</button>
           <button onClick={() => picker.current?.click()}>Import progress…</button>
+          <button onClick={() => { setResetting(true); setPending(null); }}>Reset progress…</button>
           <input ref={picker} type="file" accept="application/json,.json" onChange={choose} hidden aria-label="Choose a progress file to import" />
         </div>
       </div>
 
       <dl className="kv data-kv">
+        <span>Challenges opened</span><code>{m.challengesStarted}</code>
+        <span>Challenges passed</span><code>{m.challengesPassed}</code>
+        <span>Time to first pass</span><code>{minutes(m.msToFirstPass)}</code>
         <span>Visits</span><code>{m.sessions}</code>
         <span>Days you came back</span><code>{m.activeDays}</code>
         <span>Average visit</span><code>{minutes(m.avgSessionMs)}</code>
@@ -85,6 +99,15 @@ export function DataPanel({ data, store, onChanged }: Props) {
           <div className="data-buttons">
             <button className="primary" onClick={() => void confirm()}>Replace my progress</button>
             <button onClick={() => setPending(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {resetting && (
+        <div className="data-confirm" role="alertdialog" aria-label="Reset your progress">
+          <p>Remove all saved progress, answers and experiments from this browser? This <strong>cannot be undone</strong>. Export first if you are not sure.</p>
+          <div className="data-buttons">
+            <button className="primary" onClick={() => void reset()}>Remove everything</button>
+            <button onClick={() => setResetting(false)}>Cancel</button>
           </div>
         </div>
       )}
