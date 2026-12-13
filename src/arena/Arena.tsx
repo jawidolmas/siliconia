@@ -2,14 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { CATALOG } from "../challenges/catalog";
 import { CHECKERS } from "../challenges/checkers";
 import { evaluate, revealHint, type Challenge, type Verdict } from "../challenges";
-import { attemptFrom, defaultStore, progressFor, summarize, type ProgressData, type ProgressStore } from "../progress";
+import { attemptFrom, defaultStore, progressFor, type ProgressData, type ProgressStore } from "../progress";
 import { useProgressData } from "../progress/useProgressData";
-import { LAB_LABEL, statusOf, STATUS_LABEL, toSubmission, TYPE_LABEL } from "./forms";
-import { CheckIcon } from "./icons";
+import { toSubmission } from "./forms";
 import { ChallengePage } from "./ChallengePage";
+import { PracticeList } from "./PracticeList";
 import "./arena.css";
-
-const minutes = (ms: number | null) => (ms === null ? "not yet" : ms < 60_000 ? "under a minute" : `${Math.round(ms / 60_000)} min`);
 
 /** What to save when a challenge is opened: remember it for "continue", and note whether it is the first visit. */
 function openOps(store: ProgressStore, data: ProgressData, c: Challenge): Promise<void>[] {
@@ -84,63 +82,5 @@ export function Arena({ onOpenLab, openId, onOpen, store = defaultStore }: { onO
     );
   }
 
-  const solved = CATALOG.filter((c) => progressOf(c).passed).length;
-  const resume = CATALOG.find((c) => c.id === data.lastChallengeId && !progressOf(c).passed);
-  const m = summarize(data);
-  const reset = () => {
-    if (!window.confirm("Remove all saved progress, answers and experiments from this browser? This cannot be undone.")) return;
-    setDrafts({}); setVerdicts({});
-    void saved(store.clear());
-  };
-
-  return (
-    <div className="arena-page">
-      <header className="arena-head">
-        <div>
-          <h2>Challenge Arena</h2>
-          <p className="lede">Each answer is checked by running the simulator. Some cases are hidden, so a lucky guess is not enough.</p>
-        </div>
-        <span className="badge">{solved} of {CATALOG.length} solved</span>
-      </header>
-      {store.persistent === false && (
-        <p className="notice" role="status">This browser is not letting the page save anything, so your progress will be lost when you close it.</p>
-      )}
-      {resume && (
-        <button className="resume" onClick={() => openChallenge(resume)}>
-          <span className="eyebrow">Continue where you stopped</span>
-          <strong>{resume.title}</strong>
-        </button>
-      )}
-      <ul className="arena-list">
-        {CATALOG.map((c: Challenge) => {
-          const p = progressOf(c);
-          const st = statusOf(p.attempts, p.passed);
-          return (
-            <li key={c.id}>
-              <button className={`arena-card ${st}`} onClick={() => openChallenge(c)}>
-                <span className="eyebrow">{TYPE_LABEL[c.type] ?? c.type} · {LAB_LABEL[c.lab]}</span>
-                <strong>{c.title}</strong>
-                <span className="tags">{c.concepts.map((t) => <span key={t} className="tag">{t}</span>)}</span>
-                <span className="state">{st === "passed" && <CheckIcon />} {STATUS_LABEL[st]}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <footer className="arena-foot">
-        <details>
-          <summary>Session summary</summary>
-          <dl className="kv">
-            <span>Challenges opened</span><code>{m.challengesStarted}</code>
-            <span>Challenges passed</span><code>{m.challengesPassed}</code>
-            <span>Time to first pass</span><code>{minutes(m.msToFirstPass)}</code>
-            <span>Visits</span><code>{m.sessions}</code>
-            <span>Latest visit so far</span><code>{minutes(m.lastSessionMs)}</code>
-          </dl>
-          <p className="fact">Saved only in this browser. Nothing is sent anywhere.</p>
-        </details>
-        <button onClick={reset}>Reset my progress</button>
-      </footer>
-    </div>
-  );
+  return <PracticeList data={data} persistent={store.persistent !== false} onOpen={openChallenge} />;
 }
