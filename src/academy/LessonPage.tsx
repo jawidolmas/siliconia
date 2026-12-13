@@ -77,7 +77,7 @@ export function LessonPage({ lesson, progress, passed, onReveal, onOpenLab, onOp
       <header className="lesson-head" id="lesson-top">
         <Button variant="quiet" onClick={onBack}><BackIcon /> Learn</Button>
         <h2 className="page-title">{lesson.title}</h2>
-        <Badge>{`${lesson.minutes} min`}</Badge>
+        <span className="lesson-time">{lesson.minutes} min</span>
       </header>
 
       <div className="lesson-grid">
