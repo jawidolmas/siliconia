@@ -46,6 +46,20 @@ describe("lesson page", () => {
     expect(shown).toContain(answer);
     expect(shown).not.toContain("Show the answer");
   });
+  it("is as wide as its two columns and centred, so nothing is left empty at the right", () => {
+    expect(css).toMatch(/\.lesson \{[^}]*max-width: 1000px[^}]*margin: 0 auto/);
+    const grid = css.split("\n").find((l) => l.startsWith(".lesson-grid {")) ?? "";
+    expect(grid).toMatch(/minmax\(280px, 1fr\)/);
+    expect(grid).not.toContain("justify-content");
+  });
+  it("lets the right column scroll with the page, never inside itself", () => {
+    const aside = css.split("\n").find((l) => l.startsWith(".lesson-aside {")) ?? "";
+    expect(aside).not.toMatch(/overflow|max-height|sticky/);
+  });
+  it("shows the time as plain text, not a status badge with an empty circle", () => {
+    expect(m).toContain('class="lesson-time"');
+    expect(m).not.toMatch(/k-badge[^>]*>[^<]*<span[^>]*>○<\/span> \d+ min/);
+  });
   it("never links to a #name, which would leave the lesson", () => {
     expect(m).not.toMatch(/href="#/);
   });
