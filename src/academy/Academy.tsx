@@ -1,16 +1,12 @@
 import { CATALOG } from "../challenges/catalog";
-import { LAB_LABEL } from "../arena/forms";
-import { CheckIcon } from "../arena/icons";
 import { CONCEPTS, computeMastery, nextAction, type PathAction } from "../concepts";
-import { challengesPassed, lessonStatus, LESSONS, newLessonProgress, nextLessons, revealPrediction, type Lesson, type LessonStatus } from "../lessons";
+import { lessonStatus, LESSONS, newLessonProgress, nextLessons, revealPrediction, type Lesson } from "../lessons";
 import { defaultStore, progressFor, type ProgressStore } from "../progress";
 import { useProgressData } from "../progress/useProgressData";
 import { Dashboard } from "./Dashboard";
+import { LearnView } from "./LearnView";
 import { LessonPage } from "./LessonPage";
-import "../arena/arena.css";
-import "./academy.css";
-
-const LESSON_STATE: Record<LessonStatus, string> = { new: "Not started", started: "In progress", done: "Done" };
+import { groupByTopic, lessonRows } from "./learn";
 
 interface Props {
   onOpenLab: (lab: string) => void;
@@ -21,7 +17,7 @@ interface Props {
   store?: ProgressStore;
 }
 
-/** The lesson list and the lesson player. Progress is saved through the store, like the Arena. */
+/** The Learn page and the lesson player. Progress is saved through the store, like Practice. */
 export function Academy({ onOpenLab, onOpenChallenge, openId, onOpen, store = defaultStore }: Props) {
   const { data, refresh } = useProgressData(store);
   if (!data) return <div className="arena-page"><p className="lede">Loading your progress…</p></div>;
@@ -55,39 +51,15 @@ export function Academy({ onOpenLab, onOpenChallenge, openId, onOpen, store = de
     const l = LESSONS.find((x) => x.id === a.lessonId);
     if (l) openLessonPage(l);
   };
-  const suggested = nextLessons(LESSONS, statusOf)[0]?.id;
-  const done = LESSONS.filter((l) => statusOf(l) === "done").length;
+  const rows = lessonRows(LESSONS, statusOf, passed);
+  const suggestedId = nextLessons(LESSONS, statusOf)[0]?.id;
+  const suggested = rows.find((r) => r.lesson.id === suggestedId && r.status !== "done") ?? null;
 
   return (
-    <div className="arena-page">
-      <header className="arena-head">
-        <div>
-          <h2>Academy</h2>
-          <p className="lede">Short lessons that end in challenges. A lesson is done when you pass its challenges, not when you have read it.</p>
-        </div>
-        <span className="badge">{done} of {LESSONS.length} lessons done</span>
-      </header>
-      <Dashboard concepts={CONCEPTS} mastery={mastery} actionFor={(m) => nextAction(m, CATALOG, LESSONS, ctx)} onAction={follow} onPractise={onOpenChallenge} />
-      <ul className="arena-list">
-        {LESSONS.map((l) => {
-          const st = statusOf(l);
-          const labs = [...new Set(l.blocks.flatMap((b) => (b.kind === "lab" ? [LAB_LABEL[b.lab]] : [])))].join(", ");
-          const isNext = l.id === suggested && st !== "done";
-          return (
-            <li key={l.id}>
-              <button className={`arena-card ${st === "done" ? "passed" : ""} ${isNext ? "suggested" : ""}`} onClick={() => openLessonPage(l)}>
-                <span className="eyebrow">{l.minutes} min{labs ? ` · ${labs} lab` : ""}</span>
-                <strong>{l.title}</strong>
-                <span className="summary">{l.summary}</span>
-                <span className="tags">{l.concepts.map((t) => <span key={t} className="tag">{t}</span>)}</span>
-                <span className="state">
-                  {st === "done" && <CheckIcon />} {isNext && st === "new" ? "Suggested next" : LESSON_STATE[st]} · {challengesPassed(l, passed)} of {l.challenges.length} challenges passed
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <LearnView
+      groups={groupByTopic(rows)} done={rows.filter((r) => r.status === "done").length} total={LESSONS.length} suggested={suggested}
+      onOpenLesson={openLessonPage}
+      concepts={<Dashboard concepts={CONCEPTS} mastery={mastery} actionFor={(m) => nextAction(m, CATALOG, LESSONS, ctx)} onAction={follow} onPractise={onOpenChallenge} />}
+    />
   );
 }
