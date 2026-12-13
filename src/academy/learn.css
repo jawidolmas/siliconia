@@ -1,0 +1,27 @@
+/* Learn page (docs/UI_DESIGN.md section 7): lessons by topic with the suggested lesson beside them; concepts on a second tab. */
+.learn { max-width: 1200px; margin: 0 auto; padding: var(--space-5); }
+.learn-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.learn-head .page-title { margin: 0; }
+.learn-head .k-badge { margin-left: auto; }
+.learn-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-5); align-items: start; }
+.learn-main { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.learn-aside { position: sticky; top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.learn-topic { margin: 0 0 var(--space-2); font: var(--weight-strong) var(--text-md)/var(--lh-md) var(--font-sans); }
+.learn-count { display: flex; justify-content: flex-end; }
+.learn .k-table tbody tr { cursor: pointer; }
+.learn .k-table tbody tr:hover td { background: var(--wash); }
+.learn-open { min-height: var(--target-min); padding: 0; border: 0; background: none; color: var(--ink); font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); text-align: left; cursor: pointer; }
+.learn-open:hover { text-decoration: underline; }
+.learn-sub { display: block; color: var(--muted); font-size: var(--text-xs); line-height: var(--lh-xs); }
+.learn-kicker { margin: 0 0 var(--space-1); color: var(--muted); font: var(--text-xs)/var(--lh-xs) var(--font-sans); }
+.learn-next { margin: 0 0 var(--space-1); font: var(--weight-strong) var(--text-lg)/var(--lh-lg) var(--font-sans); }
+.learn-summary { margin: 0 0 var(--space-2); color: var(--muted); }
+.learn-meta { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-xs); }
+.learn-review { list-style: none; margin: 0; padding: 0; }
+.learn-review li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
+
+@media (max-width: 900px) {
+  .learn { padding: var(--space-3); }
+  .learn-grid { grid-template-columns: minmax(0, 1fr); }
+  .learn-aside { position: static; order: -1; }
+}
