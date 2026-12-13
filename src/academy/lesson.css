@@ -1,9 +1,11 @@
 /* Lesson page (docs/UI_DESIGN.md section 7): a reading column of 68 characters, and a right column that stays in view. */
-.lesson { max-width: 1200px; margin: 0 auto; padding: var(--space-5); }
+/* As wide as its two columns (68 characters and about 340 px) plus the gap, centred, so no empty band is left at the right. */
+.lesson { max-width: 1000px; margin: 0 auto; padding: var(--space-5); }
 .lesson-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-4); }
 .lesson-head .page-title { margin: 0; }
+.lesson-time { color: var(--muted); }
 .lesson-head .k-btn-quiet { margin-left: calc(var(--space-3) * -1); }
-.lesson-grid { display: grid; grid-template-columns: minmax(0, 68ch) minmax(280px, 340px); gap: var(--space-6); align-items: start; justify-content: start; }
+.lesson-grid { display: grid; grid-template-columns: minmax(0, 68ch) minmax(280px, 1fr); gap: var(--space-6); align-items: start; }
 
 .lesson-read { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; font: var(--text-md)/var(--lh-md) var(--font-sans); }
 .lesson-summary { margin: 0; color: var(--muted); }
@@ -15,9 +17,10 @@
 .lesson-predict p { margin: 0 0 var(--space-2); font: var(--text-md)/var(--lh-md) var(--font-sans); }
 .lesson-answer { padding: var(--space-2) var(--space-3); background: var(--wash); border: 1px solid var(--border); border-radius: var(--radius-control); }
 
-.lesson-aside { position: sticky; top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); max-height: calc(100dvh - var(--topbar-height) - var(--space-6)); overflow: auto; min-width: 0; }
+/* The column scrolls with the page. A column with its own scrollbar clipped the challenges on short screens. */
+.lesson-aside { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .lesson-outline, .lesson-list { list-style: none; margin: 0; padding: 0; }
-.lesson-outline button { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-height); padding: 0 var(--space-1); border: 0; background: none; color: var(--ink); font: var(--text-sm)/var(--lh-sm) var(--font-sans); text-align: left; cursor: pointer; }
+.lesson-outline button { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--target-min); padding: var(--space-1); border: 0; background: none; color: var(--ink); font: var(--text-sm)/var(--lh-sm) var(--font-sans); text-align: left; cursor: pointer; }
 .lesson-outline button:hover { background: var(--mint-tint); }
 .lesson-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 18px; height: 18px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .lesson-mark.done { border-color: var(--ink); background: var(--mint-tint); }
@@ -33,5 +36,4 @@
 @media (max-width: 900px) {
   .lesson { padding: var(--space-3); }
   .lesson-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-  .lesson-aside { position: static; max-height: none; }
 }
