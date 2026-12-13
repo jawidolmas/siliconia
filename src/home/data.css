@@ -1,0 +1,10 @@
+/* Export, import and metrics (the data panel on the settings page). */
+.data-panel { display: flex; flex-direction: column; gap: 10px; }
+.data-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.data-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.data-kv { margin: 0; max-width: 420px; }
+.data-confirm { border: 1px solid var(--border); border-left: 4px solid var(--danger); border-radius: 6px; padding: 10px 12px; background: var(--wash); }
+.data-confirm p { margin: 0 0 8px; }
+.data-notice { margin: 0; font-size: 14px; }
+.data-notice.ok { color: var(--ink); }
+.data-notice.error { color: var(--danger); }
