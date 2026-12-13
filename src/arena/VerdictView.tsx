@@ -2,6 +2,7 @@ import type { Verdict } from "../challenges";
 import { verdictSummary } from "./forms";
 import { CheckIcon, CrossIcon } from "./icons";
 
+/** The result of Check answer. A word and an icon say pass or fail, never colour alone. */
 export function VerdictView({ verdict }: { verdict: Verdict }) {
   return (
     <section className={`verdict ${verdict.passed ? "verdict-pass" : "verdict-fail"}`} role="status" aria-live="polite" aria-label="Result">
