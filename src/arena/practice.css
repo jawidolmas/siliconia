@@ -1,0 +1,16 @@
+/* Practice (docs/UI_DESIGN.md section 7): one table, filters on top. */
+.practice { max-width: 1200px; margin: 0 auto; padding: var(--space-5); }
+.practice-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+.practice-head .page-title { margin: 0; }
+.practice-notice { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); }
+.practice-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.practice-count { margin-left: auto; color: var(--muted); font-size: var(--text-xs); }
+.practice .k-table tbody tr { cursor: pointer; }
+.practice .k-table tbody tr:hover td { background: var(--wash); }
+.practice-open { min-height: var(--target-min); padding: 0; border: 0; background: none; color: var(--ink); font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); text-align: left; cursor: pointer; }
+.practice-open:hover { text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .practice { padding: var(--space-3); }
+  .practice-count { margin-left: 0; width: 100%; }
+}
