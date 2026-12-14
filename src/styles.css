@@ -9,8 +9,8 @@ button, input { font: inherit; color: inherit; }
 button { background: var(--surface); border: 1px solid var(--border-strong); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--ink); }
 button:disabled { opacity: .45; cursor: default; }
-button.primary { background: var(--brand); border-color: var(--brand); color: var(--surface); }
-button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--brand) 80%, var(--ink)); border-color: color-mix(in srgb, var(--brand) 80%, var(--ink)); }
+button.primary { background: var(--brand-strong); border-color: var(--brand-strong); color: var(--surface); }
+button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--brand-strong) 80%, var(--ink)); border-color: color-mix(in srgb, var(--brand-strong) 80%, var(--ink)); }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 .app { display: grid; grid-template-rows: var(--topbar-height) minmax(0, 1fr); height: 100%; }
