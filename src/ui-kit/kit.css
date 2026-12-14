@@ -7,8 +7,8 @@
 .k-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-height); min-width: var(--target-min); padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); cursor: pointer; transition: background var(--duration), border-color var(--duration); }
 .k-btn:hover:not(:disabled) { border-color: var(--ink); }
 .k-btn:disabled { opacity: .45; cursor: default; }
-.k-btn-primary { background: var(--brand); border-color: var(--brand); color: var(--surface); }
-.k-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--brand) 80%, var(--ink)); border-color: color-mix(in srgb, var(--brand) 80%, var(--ink)); }
+.k-btn-primary { background: var(--brand-strong); border-color: var(--brand-strong); color: var(--surface); }
+.k-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--brand-strong) 80%, var(--ink)); border-color: color-mix(in srgb, var(--brand-strong) 80%, var(--ink)); }
 .k-btn-quiet { background: transparent; border-color: transparent; color: var(--ink); }
 .k-btn-quiet:hover:not(:disabled) { background: var(--mint-tint); border-color: transparent; }
 
