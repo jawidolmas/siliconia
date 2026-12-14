@@ -20,8 +20,8 @@
 .ld-nav nav button:hover { color: var(--ld-ink); }
 
 /* Buttons */
-.ld .ld-pill { display: inline-block; background: var(--brand); color: var(--surface); border-radius: 980px; padding: 13px 28px; font-size: 17px; font-weight: 500; transition: background .15s; }
-.ld .ld-pill:hover { background: color-mix(in srgb, var(--brand) 80%, var(--ink)); }
+.ld .ld-pill { display: inline-block; background: var(--brand-strong); color: var(--surface); border-radius: 980px; padding: 13px 28px; font-size: 17px; font-weight: 500; transition: background .15s; }
+.ld .ld-pill:hover { background: color-mix(in srgb, var(--brand-strong) 80%, var(--ink)); }
 .ld .ld-pill-quiet { background: var(--ld-soft); color: var(--ld-ink); }
 .ld .ld-pill-quiet:hover { background: var(--mint-tint); }
 .ld .ld-pill-sm { padding: 6px 16px; font-size: 14px; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--border-strong); }
