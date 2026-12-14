@@ -45,7 +45,8 @@ Direction: white page, black type, **one green**, used sparingly. Reference: gra
 |---|---|---|---|
 | `--surface` | `#FFFFFF` | Page, panels, canvas. Pure white, never off-white | |
 | `--ink` | `#000000` | All text, strokes, OFF wires, the ground of a dark section | 21 |
-| `--brand` | `#118D4F` | The one accent: primary button, focus ring, pass marks, logo mark. White text on it is 4.3:1, so button labels are 600 weight and 14 px or larger. Never body text | 4.3 |
+| `--brand` | `#118D4F` | The one accent: focus ring, pass marks, selection edges, logo mark. White text on it is only 4.25:1, below the 4.5:1 that WCAG AA asks for 14 px text, so it is never the fill behind text and never body text | 4.3 |
+| `--brand-strong` | `#0F8049` | The Brand Color a little darker, for fills that carry white text: the primary button. Tested in `design-rules.test.ts` | 5.0 |
 | `--mint` | `#4DEA9C` | Selection and highlight, accents on ink. Fill only on white | 1.6 |
 | `--mint-tint` | 22% mint on white | Selected row, active step | fill only |
 | `--wash` | 4% ink on white | Table heads, code blocks, idle parts | fill only |
@@ -294,13 +295,13 @@ Do not start stage 5 until five students can use the CPU lab without help.
 
 ## 11. Done means
 
-- [ ] No raw hex outside `tokens.css`
-- [ ] Only the type, space and radius tokens above
-- [ ] No sideways scroll at 390, 1366 and 1920 px
+- [x] No raw hex outside `tokens.css` (`tokens.test.ts`)
+- [ ] Only the type, space and radius tokens above. Every page rebuilt in stage 6 passes; older files are on a baseline that can only go down (`design-rules.test.ts`)
+- [ ] No sideways scroll at 390, 1366 and 1920 px. No fixed width above 390 px is tested; the screenshots at each width are still to do
 - [ ] Lab page does not scroll at 1366×768
-- [ ] Every action works by keyboard with visible focus
+- [ ] Every action works by keyboard with visible focus. Every control has a name or label and one focus ring is defined (`a11y.test.tsx`, `design-rules.test.ts`); trying each page by keyboard is still to do
 - [ ] Signals readable in greyscale (shape, line style and label, not hue)
-- [ ] One primary button per screen
+- [x] One primary button per screen (`a11y.test.tsx` checks every page)
 - [ ] Screenshots of each page reviewed before merge
 
 ## 12. Open decisions
