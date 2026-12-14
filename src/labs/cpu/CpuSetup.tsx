@@ -1,7 +1,9 @@
 import { useId, useState } from "react";
 import { Button } from "../../ui-kit/Button";
 import { Help } from "../../ui-kit/Help";
-import { SAMPLE, type CpuConfig, type CpuState, type FaultId } from "./engine";
+import { SamplePicker } from "../../ui-kit/SamplePicker";
+import type { CpuConfig, CpuState, FaultId } from "./engine";
+import { CPU_SAMPLES } from "./samples";
 
 const FAULTS: { id: FaultId; label: string }[] = [
   { id: "none", label: "None" },
@@ -13,7 +15,7 @@ const FAULTS: { id: FaultId; label: string }[] = [
   { id: "alu-sub-as-add", label: "ALU subtract acts as add" },
 ];
 
-/** The left column of the CPU lab: the program, the sample, and the fault to inject. */
+/** The left column of the CPU lab: the program, the sample programs, and the fault to inject. */
 export function CpuSetup({ config, setConfig, state }: { config: CpuConfig; setConfig: (c: CpuConfig) => void; state: CpuState }) {
   const [draft, setDraft] = useState(config.source);
   const errorId = useId();
@@ -26,8 +28,8 @@ export function CpuSetup({ config, setConfig, state }: { config: CpuConfig; setC
       {state.error && <p className="ws-field-error" id={errorId} role="alert">{state.error}</p>}
       <div className="ws-actions">
         <Button onClick={() => setConfig({ ...config, source: draft })}>Assemble and reset</Button>
-        <Button variant="quiet" onClick={() => { setDraft(SAMPLE); setConfig({ ...config, source: SAMPLE }); }}>Load sample</Button>
       </div>
+      <SamplePicker samples={CPU_SAMPLES} current={draft} onPick={(s) => { setDraft(s.source); setConfig({ ...config, source: s.source }); }} />
       <label>
         Inject fault
         <select className="k-picker" value={config.fault} onChange={(e) => setConfig({ ...config, source: draft, fault: e.target.value as FaultId })}>
