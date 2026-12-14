@@ -67,6 +67,9 @@ describe("practice page", () => {
     expect(m.match(/Not started/g)?.length).toBeGreaterThanOrEqual(CATALOG.length);
     expect(html({ ...emptyData(), attempts: [pass(CATALOG[0].id)] })).toContain("✓");
   });
+  it("leaves the Type column out on a phone, so Lab and Status are not cut off", () => {
+    expect(m.match(/k-hide-narrow/g)).toHaveLength(CATALOG.length + 1);
+  });
   it("warns when the browser cannot save", () => {
     expect(m).not.toContain("not letting the page save");
     expect(html(emptyData(), false)).toContain("not letting the page save");
