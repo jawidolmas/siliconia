@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { addPart, connect, EMPTY, type Board, type Kind } from "../../labs/builder/model";
 import { boardPoint, getSelection, onBoard, removeSelected, setSelection } from "../../labs/builder/selection";
 import { labs, usesWorkspace } from "../../labs/registry";
+import css from "./workspace.css?raw";
 import { clampDock, DOCK_MIN } from "./dockMath";
+import { drawersFor, toggleDrawer } from "./drawerMath";
 import { shortcutFor } from "./shortcuts";
 import { clampView, FIT, MAX_SCALE, MIN_SCALE, panBy, zoomAbout } from "./viewMath";
 import { Workspace } from "./Workspace";
@@ -210,6 +212,14 @@ describe("workspace", () => {
     expect(onBoard({ x: 10, y: 1201 })).toBe(false);
     expect(typeof boardPoint).toBe("function");
   });
+  it("keeps the canvas in its own grid column when Setup or the Inspector is closed", () => {
+    const wide = css.slice(css.indexOf("@media (min-width: 1200px)"));
+    expect(wide).toMatch(/\.ws-setup \{ grid-column: 1/);
+    expect(wide).toMatch(/\.ws-center \{ grid-column: 2/);
+    expect(wide).toMatch(/\.ws-inspector \{ grid-column: 3/);
+    // Three columns, so a missing Setup would otherwise push the canvas into the 0 px first column.
+    expect(css).toMatch(/\.ws-body \{[^}]*grid-template-columns: var\(--ws-setup\) minmax\(0, 1fr\) var\(--ws-inspector\)/);
+  });
   it("renders toolbar, setup, canvas, event line, dock and inspector tabs", () => {
     const m = html(<Workspace lab={cpu} picker={<span>picker</span>} />);
     expect(m).toContain('aria-label="Lab controls"');
@@ -233,3 +243,44 @@ describe("workspace", () => {
     expect(m).toContain('role="alert"');
   });
 });
+
+describe("side panels on a phone", () => {
+  it("start open on a wide screen and closed on a narrow one", () => {
+    expect(drawersFor(true)).toEqual({ setup: true, inspector: true });
+    expect(drawersFor(false)).toEqual({ setup: false, inspector: false });
+  });
+  it("on a phone opening one panel closes the other, so two panels never cover each other", () => {
+    const closed = drawersFor(false);
+    const a = toggleDrawer(closed, "setup", false);
+    expect(a).toEqual({ setup: true, inspector: false });
+    expect(toggleDrawer(a, "inspector", false)).toEqual({ setup: false, inspector: true });
+    expect(toggleDrawer(a, "setup", false)).toEqual(closed);
+  });
+  it("on a wide screen each panel opens and closes by itself", () => {
+    expect(toggleDrawer(drawersFor(true), "setup", true)).toEqual({ setup: false, inspector: true });
+    expect(toggleDrawer({ setup: false, inspector: true }, "setup", true)).toEqual({ setup: true, inspector: true });
+  });
+  it("the toolbar becomes rows that fit a phone, and the panels are drawers with a shadow", () => {
+    const phone = css.slice(css.indexOf("@media (max-width: 640px)"));
+    expect(phone).toMatch(/\.ws-bar-group \{ flex: 1 1 100%; flex-wrap: wrap/);
+    expect(phone).toMatch(/\.ws-speed input \{ width: 72px/);
+    expect(css.slice(css.indexOf("@media (max-width: 1199px)"))).toMatch(/box-shadow/);
+  });
+  it("the dock starts open on a wide screen", () => {
+    expect(html(<Workspace lab={cpu} picker={null} />)).toContain('aria-label="Resize dock"');
+  });
+});
+
+describe("sample programs in the labs", () => {
+  for (const [lab, first] of [[cpu, "Sum 1 to 5"], [pipeline, "Dependency, load-use and a loop"], [ram, "Write, read, refresh, forget"], [cache, "Two addresses, one set"]] as const) {
+    it(`${lab.id}: a picker with several samples, the loaded one shown, and no button that does nothing`, () => {
+      const m = html(<Workspace lab={lab} picker={null} />);
+      expect(m).toContain("Sample programs");
+      expect(m).toContain(`>${first}</option>`);
+      expect(m).toMatch(/<option value="[^"]+" selected="">/);
+      expect(m.match(/<option value="(?!")[^"]+"[^>]*>[^<]+<\/option>/g)!.length).toBeGreaterThan(4);
+      expect(m).not.toContain("Load sample");
+    });
+  }
+});
+
