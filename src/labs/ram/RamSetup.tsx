@@ -1,7 +1,9 @@
 import { useId, useState } from "react";
 import { Button } from "../../ui-kit/Button";
 import { Help } from "../../ui-kit/Help";
-import { RETENTION, SAMPLE, type RamConfig, type RamKind, type RamState } from "./ramEngine";
+import { SamplePicker } from "../../ui-kit/SamplePicker";
+import { RETENTION, type RamConfig, type RamKind, type RamState } from "./ramEngine";
+import { RAM_SAMPLES } from "./samples";
 
 /** The left column of the RAM lab: the memory type and the operations to run. */
 export function RamSetup({ config, setConfig, state }: { config: RamConfig; setConfig: (c: RamConfig) => void; state: RamState }) {
@@ -23,8 +25,8 @@ export function RamSetup({ config, setConfig, state }: { config: RamConfig; setC
       {state.error && <p className="ws-field-error" id={errorId} role="alert">{state.error}</p>}
       <div className="ws-actions">
         <Button onClick={() => setConfig({ ...config, source: draft })}>Apply and reset</Button>
-        <Button variant="quiet" onClick={() => { setDraft(SAMPLE); setConfig({ ...config, source: SAMPLE }); }}>Load sample</Button>
       </div>
+      <SamplePicker samples={RAM_SAMPLES} current={draft} onPick={(s) => { setDraft(s.source); setConfig({ ...config, ...s.patch, source: s.source }); }} />
     </div>
   );
 }
