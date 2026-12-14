@@ -5,6 +5,8 @@ export interface Column<R> {
   header: string;
   render(row: R): ReactNode;
   align?: "left" | "right" | "center";
+  /** Leave this column out on a phone, where the others need the room. */
+  hideNarrow?: boolean;
 }
 
 export interface TableProps<R> {
@@ -25,7 +27,7 @@ export function Table<R>({ caption, columns, rows, rowKey, selectedKey, onRowCli
       <table className="k-table">
         <caption className="k-sr">{caption}</caption>
         <thead>
-          <tr>{columns.map((c) => <th key={c.key} scope="col" className={`k-${c.align ?? "left"}`}>{c.header}</th>)}</tr>
+          <tr>{columns.map((c) => <th key={c.key} scope="col" className={`k-${c.align ?? "left"}${c.hideNarrow ? " k-hide-narrow" : ""}`}>{c.header}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r) => {
@@ -33,7 +35,7 @@ export function Table<R>({ caption, columns, rows, rowKey, selectedKey, onRowCli
             return (
               <tr key={k} className={k === selectedKey ? "k-selected" : undefined} aria-current={k === selectedKey ? "true" : undefined}
                   onClick={onRowClick ? () => onRowClick(r) : undefined}>
-                {columns.map((c) => <td key={c.key} className={`k-${c.align ?? "left"}`}>{c.render(r)}</td>)}
+                {columns.map((c) => <td key={c.key} className={`k-${c.align ?? "left"}${c.hideNarrow ? " k-hide-narrow" : ""}`}>{c.render(r)}</td>)}
               </tr>
             );
           })}
