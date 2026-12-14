@@ -9,13 +9,12 @@ import { Help } from "../Help";
 import { MenuButton } from "../MenuButton";
 import { Tabs } from "../Tabs";
 import { Dock } from "./Dock";
+import { drawersFor, toggleDrawer, type Drawers } from "./drawerMath";
 import { shortcutFor } from "./shortcuts";
+import { useWide } from "./useWide";
 import { eventLine, EventsView, ExplainView, StateView } from "./Views";
 import { Viewport } from "./Viewport";
 import "./workspace.css";
-
-const WIDE = "(min-width: 1200px)";
-const isWide = () => typeof window === "undefined" || !window.matchMedia || window.matchMedia(WIDE).matches;
 
 const INSPECTOR_TABS = [{ id: "state", label: "State" }, { id: "events", label: "Events" }, { id: "explain", label: "Explain" }] as const;
 
@@ -33,8 +32,11 @@ export function Workspace({ lab, picker }: { lab: LabDefinition<any, any>; picke
   useEffect(() => () => runner.dispose(), [runner]);
   const s = useRunner(runner);
 
-  const [setupOpen, setSetupOpen] = useState(isWide);
-  const [inspectorOpen, setInspectorOpen] = useState(isWide);
+  // Wide: both panels beside the canvas. Narrow: both closed, and opening one closes the other, because each covers the canvas.
+  const wide = useWide();
+  const [drawers, setDrawers] = useState<Drawers>(() => drawersFor(wide));
+  useEffect(() => { setDrawers(drawersFor(wide)); }, [wide]);
+  const setupOpen = drawers.setup, inspectorOpen = drawers.inspector;
   const tabs = useMemo(() => (Side ? [{ id: "side", label: Side.title }, ...INSPECTOR_TABS] : INSPECTOR_TABS), [Side]);
   const [tab, setTab] = useState(Side ? "side" : "state");
   const shownTab = tabs.some((t) => t.id === tab) ? tab : tabs[0].id;
@@ -84,8 +86,8 @@ export function Workspace({ lab, picker }: { lab: LabDefinition<any, any>; picke
           <MenuButton label="Saved experiments" align="right">
             <ExperimentsPanel variant="menu" labId={lab.id} labTitle={lab.title} defaults={lab.defaultConfig} config={config} onLoad={(c) => { setConfig(c); setLoads((n) => n + 1); }} />
           </MenuButton>
-          <Button variant="quiet" aria-pressed={setupOpen} onClick={() => setSetupOpen(!setupOpen)}>Setup</Button>
-          <Button variant="quiet" aria-pressed={inspectorOpen} onClick={() => setInspectorOpen(!inspectorOpen)}>Inspector</Button>
+          <Button variant="quiet" aria-pressed={setupOpen} onClick={() => setDrawers(toggleDrawer(drawers, "setup", wide))}>Setup</Button>
+          <Button variant="quiet" aria-pressed={inspectorOpen} onClick={() => setDrawers(toggleDrawer(drawers, "inspector", wide))}>Inspector</Button>
         </div>
       </div>
 
@@ -103,7 +105,7 @@ export function Workspace({ lab, picker }: { lab: LabDefinition<any, any>; picke
             </Viewport>
           </section>
           <p className="ws-event" aria-live="polite" title={line}>{line}</p>
-          {DockSlot && <Dock title={DockSlot.title} height={DockSlot.height}><DockSlot.View state={s.frame.state} events={events} states={states} config={config} setConfig={setConfig} /></Dock>}
+          {DockSlot && <Dock title={DockSlot.title} height={DockSlot.height} defaultOpen={wide}><DockSlot.View state={s.frame.state} events={events} states={states} config={config} setConfig={setConfig} /></Dock>}
         </div>
         {inspectorOpen && (
           <aside className="ws-inspector" aria-label="Inspector">
