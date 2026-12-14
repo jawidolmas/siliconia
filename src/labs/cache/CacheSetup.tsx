@@ -1,7 +1,9 @@
 import { useId, useState } from "react";
 import { Button } from "../../ui-kit/Button";
 import { Help } from "../../ui-kit/Help";
-import { DEFAULT_CONFIG, SAMPLE, type CacheConfig, type CacheState } from "./cacheEngine";
+import { SamplePicker } from "../../ui-kit/SamplePicker";
+import type { CacheConfig, CacheState } from "./cacheEngine";
+import { CACHE_SAMPLES } from "./samples";
 
 type Choice = "size" | "block" | "ways" | "policy" | "write" | "allocate";
 
@@ -33,8 +35,8 @@ export function CacheSetup({ config, setConfig, state }: { config: CacheConfig; 
       {state.error && <p className="ws-field-error" id={errorId} role="alert">{state.error}</p>}
       <div className="ws-actions">
         <Button onClick={() => update({})}>Apply and reset</Button>
-        <Button variant="quiet" onClick={() => { setDraft(SAMPLE); setConfig({ ...DEFAULT_CONFIG }); }}>Load sample</Button>
       </div>
+      <SamplePicker samples={CACHE_SAMPLES} current={draft} onPick={(s) => { setDraft(s.source); setConfig({ ...config, ...s.patch, source: s.source }); }} />
       {select("Capacity", "size", [[64, "64 B"], [128, "128 B"], [256, "256 B"], [512, "512 B"]])}
       {select("Block size", "block", [[8, "8 B"], [16, "16 B"], [32, "32 B"], [64, "64 B"]])}
       {select("Associativity", "ways", [[1, "Direct-mapped"], [2, "2-way"], [4, "4-way"], [8, "8-way"], [0, "Fully associative"]])}
