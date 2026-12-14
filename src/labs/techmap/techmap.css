@@ -4,7 +4,7 @@
 .tm-table td, .tm-table th { padding: 4px 10px; }
 .tm-left { text-align: left !important; }
 .tm-techs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.tm-on { background: var(--brand) !important; color: var(--surface) !important; border-color: var(--brand) !important; font-weight: 700; }
+.tm-on { background: var(--brand-strong) !important; color: var(--surface) !important; border-color: var(--brand-strong) !important; font-weight: 700; }
 .sq-chip { padding: 5px 10px; border: 1px solid var(--ink); border-radius: 999px; background: transparent; color: var(--ink); font-size: 13px; cursor: pointer; }
 .sq-chip:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 
