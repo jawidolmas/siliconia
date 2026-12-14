@@ -152,6 +152,6 @@ From Phase 4: debugger sessions that finish a traced run and are followed by a p
 - Server-side vs in-browser RTL simulation (decide at Phase 6).
 - Language: English first or English plus Turkish.
 - Open-source the engine or keep closed.
-- Debugger compiler: own C-subset compiler in TypeScript or a WASM toolchain (decide at the end of Weeks 31–32).
+- Debugger compiler: decided in the Weeks 31–32 spike, an own C-subset compiler in TypeScript targeting RV32IM. Reasons and evidence in docs/DEBUGGER_SPIKE.md.
 - Debugger scope after the C subset: when to add C++.
 - Whether the debugger is free or Pro.
