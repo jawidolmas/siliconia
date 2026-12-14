@@ -5,7 +5,8 @@
      Green is an accent, not a ground: about one use a screen. */
   --surface: #FFFFFF;   /* page, panels, canvas. Pure white, never off-white. */
   --ink: #000000;       /* text, strokes, OFF wires, dark sections */
-  --brand: #118D4F;     /* Brand Color: the one accent (primary button, focus ring, pass marks). Not body text. */
+  --brand: #118D4F;     /* Brand Color: the one accent (focus ring, pass marks, selection edges). Not body text, and not behind white text. */
+  --brand-strong: #0F8049; /* Brand Color, a little darker, for fills that carry white text (primary button). 5.0 to 1 against white. */
   --mint: #4DEA9C;      /* selection and highlight; accents on ink. Fill only on white. */
   --muted: #52575A;     /* secondary text, unknown signal */
   --border-strong: #80868A; /* inputs, buttons, LOW wire */
