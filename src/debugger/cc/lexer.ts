@@ -1,0 +1,82 @@
+export class CompileError extends Error {
+  constructor(public line: number, public col: number, msg: string) {
+    super(`Line ${line}: ${msg}`);
+  }
+}
+
+export type TokKind = "num" | "id" | "kw" | "op" | "eof";
+export interface Token { kind: TokKind; text: string; value: number; line: number; col: number }
+
+const KEYWORDS = new Set(["int", "void", "if", "else", "while", "for", "return", "break", "continue"]);
+/** C features that are planned but not built yet. They get a clear message instead of a confusing syntax error. */
+const LATER = new Set(["char", "short", "long", "unsigned", "signed", "float", "double", "struct", "union", "enum", "typedef", "static", "const", "switch", "case", "default", "do", "goto", "sizeof"]);
+const OPS2 = ["==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>"];
+const OPS1 = "+-*/%<>=!&|^~(){};,";
+const ESCAPES: Record<string, number> = { n: 10, t: 9, r: 13, "0": 0, "\\": 92, "'": 39 };
+
+export function lex(src: string): Token[] {
+  const toks: Token[] = [];
+  let i = 0, line = 1, lineStart = 0;
+  const err = (msg: string, at = i): never => { throw new CompileError(line, at - lineStart + 1, msg); };
+  const push = (kind: TokKind, text: string, value: number, at: number) => toks.push({ kind, text, value, line, col: at - lineStart + 1 });
+
+  while (i < src.length) {
+    const c = src[i];
+    if (c === "\n") { line++; i++; lineStart = i; continue; }
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === "/" && src[i + 1] === "/") { while (i < src.length && src[i] !== "\n") i++; continue; }
+    if (c === "/" && src[i + 1] === "*") {
+      const startLine = line;
+      i += 2;
+      while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) {
+        if (src[i] === "\n") { line++; lineStart = i + 1; }
+        i++;
+      }
+      if (i >= src.length) throw new CompileError(startLine, 1, "This comment is never closed. Add */ at its end.");
+      i += 2;
+      continue;
+    }
+    if (/\d/.test(c)) {
+      const at = i;
+      const m = /^(0[xX][0-9a-fA-F]+|\d+)/.exec(src.slice(i))!;
+      i += m[0].length;
+      if (/[A-Za-z_]/.test(src[i] ?? "")) err(`"${m[0]}${src[i]}" is not a valid number`, at);
+      const hexLit = /^0[xX]/.test(m[0]);
+      const v = Number(m[0]);
+      if (hexLit ? v > 0xffffffff : v > 2147483647) err(`${m[0]} does not fit in an int`, at);
+      push("num", m[0], v | 0, at);
+      continue;
+    }
+    if (/[A-Za-z_]/.test(c)) {
+      const at = i;
+      while (i < src.length && /\w/.test(src[i])) i++;
+      const word = src.slice(at, i);
+      if (LATER.has(word)) err(`"${word}" is not supported yet. This compiler handles int and void so far.`, at);
+      push(KEYWORDS.has(word) ? "kw" : "id", word, 0, at);
+      continue;
+    }
+    if (c === "'") {
+      const at = i;
+      let v: number;
+      if (src[i + 1] === "\\") {
+        const e = src[i + 2];
+        if (!Object.hasOwn(ESCAPES, e ?? "")) err(`Unknown escape \\${e ?? ""}`, at);
+        v = ESCAPES[e];
+        i += 3;
+      } else if (src[i + 1] && src[i + 1] !== "'" && src[i + 1] !== "\n") {
+        v = src.charCodeAt(i + 1);
+        i += 2;
+      } else return err("This character literal is empty or broken", at);
+      if (src[i] !== "'") err("A character literal holds exactly one character", at);
+      i++;
+      push("num", src.slice(at, i), v, at);
+      continue;
+    }
+    const two = src.slice(i, i + 2);
+    if (OPS2.includes(two)) { push("op", two, 0, i); i += 2; continue; }
+    if (OPS1.includes(c)) { push("op", c, 0, i); i++; continue; }
+    err(`Unexpected character "${c}"`);
+  }
+  push("eof", "end of file", 0, i);
+  return toks;
+}
