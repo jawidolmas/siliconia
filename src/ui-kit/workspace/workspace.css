@@ -12,6 +12,12 @@
 .ws-body { position: relative; display: grid; grid-template-columns: var(--ws-setup) minmax(0, 1fr) var(--ws-inspector); min-height: 0; }
 .ws-setup, .ws-inspector { min-width: 0; min-height: 0; overflow: auto; padding: var(--space-3); background: var(--surface); }
 .ws-setup { border-right: 1px solid var(--border); }
+/* Each region keeps its own column, so closing Setup or the Inspector never moves the canvas into a 0 px column. */
+@media (min-width: 1200px) {
+  .ws-setup { grid-column: 1; grid-row: 1; }
+  .ws-center { grid-column: 2; grid-row: 1; }
+  .ws-inspector { grid-column: 3; grid-row: 1; }
+}
 .ws-inspector { border-left: 1px solid var(--border); display: flex; flex-direction: column; }
 .ws-side-title { margin: 0 0 var(--space-3); font: var(--weight-strong) var(--text-sm)/var(--lh-sm) var(--font-sans); }
 .ws-setup label { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-3); color: var(--muted); font-size: var(--text-xs); }
@@ -50,6 +56,17 @@
 @media (max-width: 1199px) {
   .ws-body { grid-template-columns: minmax(0, 1fr); }
   .ws-setup, .ws-inspector { position: absolute; z-index: 10; top: 0; bottom: 0; width: min(280px, 85vw); }
-  .ws-setup { left: 0; }
-  .ws-inspector { right: 0; }
+  .ws-setup { left: 0; box-shadow: var(--space-1) 0 var(--space-4) color-mix(in srgb, var(--ink) 18%, transparent); }
+  .ws-inspector { right: 0; box-shadow: calc(-1 * var(--space-1)) 0 var(--space-4) color-mix(in srgb, var(--ink) 18%, transparent); }
+}
+
+/* A phone: the toolbar becomes three rows (lab, controls, panels) that fit the width. */
+@media (max-width: 640px) {
+  .ws-bar { gap: var(--space-2); padding: var(--space-2); }
+  .ws-bar-group { flex: 1 1 100%; flex-wrap: wrap; }
+  .ws-bar-group:first-child > :first-child { flex: 1 1 0; min-width: 0; }
+  .ws-bar-group:last-child { margin-left: 0; justify-content: space-between; }
+  .ws-speed { margin-left: 0; }
+  .ws-speed input { width: 72px; }
+  .ws-center { padding: var(--space-2); }
 }
