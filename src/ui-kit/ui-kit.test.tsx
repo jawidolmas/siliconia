@@ -1,5 +1,8 @@
 import { renderToStaticMarkup as html } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import css from "./kit.css?raw";
+import { placePopover } from "./popoverMath";
+import { SamplePicker } from "./SamplePicker";
 import { Badge, Button, EmptyState, Help, Panel, Picker, Table, Tabs, nextTabIndex, type Column } from "./index";
 
 const noop = () => {};
@@ -114,3 +117,62 @@ describe("EmptyState and Help", () => {
     expect(m).not.toContain("Long text");
   });
 });
+
+describe("popover placement", () => {
+  const view = { w: 1200, h: 800 };
+  const at = (left: number, top: number, w = 20, h = 20) => ({ left, top, right: left + w, bottom: top + h });
+  it("opens below the button, lined up with its left edge", () => {
+    expect(placePopover(at(100, 100), { w: 300, h: 100 }, view)).toEqual({ left: 100, top: 124 });
+  });
+  it("lines up with the right edge when asked", () => {
+    expect(placePopover(at(900, 20, 80, 30), { w: 340, h: 200 }, view, "right")).toEqual({ left: 640, top: 54 });
+  });
+  it("stays on screen at the right and at the left", () => {
+    expect(placePopover(at(1150, 100), { w: 300, h: 100 }, view).left).toBe(1200 - 300 - 8);
+    expect(placePopover(at(-30, 100), { w: 300, h: 100 }, view, "right").left).toBe(8);
+  });
+  it("flips above the button when there is no room below, and never leaves the screen", () => {
+    expect(placePopover(at(100, 700), { w: 300, h: 200 }, view).top).toBe(700 - 4 - 200);
+    expect(placePopover(at(100, 50), { w: 300, h: 900 }, view).top).toBe(8);
+  });
+  it("is not clipped by a scrolling column: the popover is fixed to the screen, not to its parent", () => {
+    const rule = css.split("\n").find((l) => l.startsWith(".k-popover {")) ?? "";
+    expect(rule).toContain("position: fixed");
+    expect(rule).not.toContain("position: absolute");
+  });
+  it("opens closed, with no popover in the markup", () => {
+    expect(html(<Help topic="Program">Text</Help>)).not.toContain("k-popover");
+  });
+});
+
+describe("SamplePicker", () => {
+  const samples = [{ id: "a", title: "First", note: "Does the first thing.", source: "one\n" }, { id: "b", title: "Second", note: "Does the second thing.", source: "two" }];
+  it("shows which sample is loaded, with its note", () => {
+    const m = html(<SamplePicker samples={samples} current={"two\n"} onPick={() => undefined} />);
+    expect(m).toContain('<option value="b" selected="">Second</option>');
+    expect(m).toContain("Does the second thing.");
+  });
+  it("asks for a choice when the box holds something else", () => {
+    const m = html(<SamplePicker samples={samples} current="my own program" onPick={() => undefined} />);
+    expect(m).toContain("Choose a sample…");
+    expect(m).not.toContain("Does the first thing.");
+    expect(m).toContain("restarts the lab");
+  });
+  it("is a labelled select, so a keyboard and a screen reader can use it", () => {
+    const m = html(<SamplePicker samples={samples} current="" onPick={() => undefined} />);
+    expect(m).toMatch(/<label>Sample programs<select/);
+  });
+});
+
+describe("Table columns that give way on a phone", () => {
+  const cols = [{ key: "a", header: "A", render: (r: number) => r }, { key: "b", header: "B", hideNarrow: true, render: (r: number) => r * 2 }];
+  it("marks the header and every cell of a hideNarrow column, and nothing else", () => {
+    const m = html(<Table caption="t" columns={cols} rows={[1, 2]} rowKey={String} />);
+    expect(m.match(/k-hide-narrow/g)).toHaveLength(3);
+    expect(m).toContain('<th scope="col" class="k-left">A</th>');
+  });
+  it("hides them below 641 px only", () => {
+    expect(css).toMatch(/@media \(max-width: 640px\) \{ \.k-hide-narrow \{ display: none; \} \}/);
+  });
+});
+
