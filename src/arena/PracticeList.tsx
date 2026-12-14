@@ -42,7 +42,7 @@ export function PracticeList({ data, persistent, onOpen }: { data: ProgressData;
         </>
       ),
     },
-    { key: "type", header: "Type", render: (r) => TYPE_LABEL[r.challenge.type] ?? r.challenge.type },
+    { key: "type", header: "Type", hideNarrow: true, render: (r) => TYPE_LABEL[r.challenge.type] ?? r.challenge.type },
     { key: "lab", header: "Lab", render: (r) => LAB_LABEL[r.challenge.lab] },
     { key: "status", header: "Status", render: (r) => <Badge status={STATUS_BADGE[r.status].status} glyph={STATUS_BADGE[r.status].glyph}>{STATUS_LABEL[r.status]}</Badge> },
   ];
