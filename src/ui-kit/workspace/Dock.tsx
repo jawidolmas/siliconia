@@ -2,8 +2,8 @@ import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type Re
 import { clampDock, DOCK_DEFAULT, DOCK_STEP } from "./dockMath";
 
 /** The strip under the canvas for a lab's table, diagram or listing. Collapses, and drags taller or shorter. */
-export function Dock({ title, height: startHeight, children }: { title: string; height?: number; children: ReactNode }) {
-  const [open, setOpen] = useState(true);
+export function Dock({ title, height: startHeight, defaultOpen = true, children }: { title: string; height?: number; /** Phones start with the dock closed, so the canvas gets the room. */ defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
   const [height, setHeight] = useState(startHeight ?? DOCK_DEFAULT);
   const root = useRef<HTMLElement>(null);
   const start = useRef<{ y: number; h: number } | null>(null);
