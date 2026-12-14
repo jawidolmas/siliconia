@@ -1,18 +1,11 @@
 import { useId, useState } from "react";
 import { Button } from "../../ui-kit/Button";
 import { Help } from "../../ui-kit/Help";
+import { SamplePicker } from "../../ui-kit/SamplePicker";
 import type { BranchPolicy, PipelineConfig, PipelineState } from "./engine";
+import { PIPELINE_SAMPLE, PIPELINE_SAMPLES } from "./samples";
 
-export const PIPELINE_SAMPLE = `# One run with a data dependency, a load-use, and a loop branch
-addi x1, x0, 4
-sw   x1, 0(x0)
-lw   x2, 0(x0)
-add  x3, x2, x1
-loop:
-addi x1, x1, -1
-bne  x1, x0, loop
-sw   x3, 4(x0)
-`;
+export { PIPELINE_SAMPLE };
 
 export const PIPELINE_DEFAULT: PipelineConfig = { source: PIPELINE_SAMPLE, forwarding: true, branch: "not-taken", hazardDetection: true };
 
@@ -30,8 +23,8 @@ export function PipelineSetup({ config, setConfig, state }: { config: PipelineCo
       {state.error && <p className="ws-field-error" id={errorId} role="alert">{state.error}</p>}
       <div className="ws-actions">
         <Button onClick={() => update({})}>Assemble and reset</Button>
-        <Button variant="quiet" onClick={() => { setDraft(PIPELINE_SAMPLE); setConfig({ ...config, source: PIPELINE_SAMPLE }); }}>Load sample</Button>
       </div>
+      <SamplePicker samples={PIPELINE_SAMPLES} current={draft} onPick={(s) => { setDraft(s.source); setConfig({ ...config, source: s.source }); }} />
       <label className="ws-check">
         <input type="checkbox" checked={config.forwarding} onChange={(e) => update({ forwarding: e.target.checked })} /> Forwarding
       </label>
