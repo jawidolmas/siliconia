@@ -23,8 +23,8 @@ const message = (src: string): string => {
 };
 
 describe("reference C programs against native gcc", () => {
-  it("has ten programs, each with gcc's expected result", () => {
-    expect(REF_C_PROGRAMS).toHaveLength(10);
+  it("has twenty programs, each with gcc's expected result", () => {
+    expect(REF_C_PROGRAMS).toHaveLength(20);
     expect(Object.keys(GCC_EXPECTED).sort()).toEqual(REF_C_PROGRAMS.map((p) => p.id).sort());
   });
   for (const p of REF_C_PROGRAMS) {
@@ -171,7 +171,7 @@ describe("compile errors name the line and say what to do", () => {
   it("syntax", () => {
     expect(message("int main() {\n  int x = 1\n  return x;\n}")).toMatch(/^Line 3: Expected ";" after the declaration, found "return"/);
     expect(message("int main() {\n  return 1;\n")).toMatch(/^Line 1: This block is never closed/);
-    expect(message("int main( { }")).toMatch(/Line 1: Expected "int" for a parameter/);
+    expect(message("int main( { }")).toMatch(/Line 1: Expected a type for a parameter/);
     expect(message("int main() { return (1 + 2; }")).toMatch(/Expected "\)" to close the parenthesis/);
     expect(message("int main() { return @; }")).toMatch(/Unexpected character "@"/);
     expect(message("int main() { 1 = 2; }")).toMatch(/left side of an assignment must be a variable/);
@@ -193,8 +193,8 @@ describe("compile errors name the line and say what to do", () => {
     expect(message("int f(int a,int b,int c,int d,int e,int f2,int g,int h,int i) { return 0; }")).toMatch(/9 parameters. At most 8/);
   });
   it("features that come later say so", () => {
-    expect(message("int main() { char c = 'a'; }")).toMatch(/"char" is not supported yet/);
+    expect(message("int main() { unsigned x = 1; }")).toMatch(/"unsigned" is not supported yet/);
     expect(message("struct p { int x; };")).toMatch(/"struct" is not supported yet/);
-    expect(message("int g = 5;\nint main() { return g; }")).toMatch(/^Line 1: Global variables are not supported yet/);
+    expect(message("int main() { long x; }")).toMatch(/"long" is not supported yet/);
   });
 });
