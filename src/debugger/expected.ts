@@ -39,5 +39,45 @@ export const GCC_EXPECTED: Record<string, { output: string; exit: number }> = {
   "control-flow": {
     "output": "61\n2 3 \n0 1 1\n",
     "exit": 5
+  },
+  "arrays": {
+    "output": "56 28 28 18 10 4 0 -2 -2 0 \n",
+    "exit": 0
+  },
+  "bubble-sort": {
+    "output": "1 2 3 4 5 7 8 9 \n",
+    "exit": 0
+  },
+  "pointer-chain": {
+    "output": "15 40 40 1\n",
+    "exit": 0
+  },
+  "pointer-walk": {
+    "output": "210 6 30 4 4\n",
+    "exit": 0
+  },
+  "strings": {
+    "output": "silicon 7 nocilis 1 0\n",
+    "exit": 0
+  },
+  "globals": {
+    "output": "28 62\nalpha beta gamma \n",
+    "exit": 8
+  },
+  "sieve": {
+    "output": "25\n",
+    "exit": 0
+  },
+  "matrix": {
+    "output": "30 24 18\n84 69 54\n138 114 90\n",
+    "exit": 0
+  },
+  "binary-search": {
+    "output": "6 -1 0\n",
+    "exit": 0
+  },
+  "mutual-recursion": {
+    "output": "1 1 0\n",
+    "exit": 0
   }
 };
