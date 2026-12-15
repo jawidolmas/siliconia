@@ -10,7 +10,9 @@ import { REF_C_PROGRAMS } from "../src/debugger/programs";
 
 const PRELUDE = `#include <stdio.h>
 #include <stdlib.h>
+#include <stddef.h>
 static void print_int(int x) { printf("%d", x); }
+static void print_str(const char *s) { fputs(s, stdout); }
 `;
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "siliconia-gcc-"));
