@@ -1,85 +1,245 @@
 import type { AsmLine } from "../asm";
+import { DATA_BASE, RODATA_BASE } from "../memmap";
+import { constEval } from "./consteval";
 import { CompileError } from "./lexer";
-import type { Expr, Func, Stmt } from "./parser";
+import type { DeclItem, Expr, Func, Stmt, Unit } from "./parser";
+import { CHAR, INT, VOID, array, isInteger, isPtr, ptr, same, sizeOf, typeName, type Type } from "./types";
 
+interface Sig { ret: Type; params: Type[] }
 /** Built-in functions and the environment call each one makes. */
-export const BUILTINS: Record<string, number> = { print_int: 1, putchar: 2, exit: 93 };
+export const BUILTINS: Record<string, Sig & { num: number }> = {
+  print_int: { num: 1, ret: VOID, params: [INT] },
+  putchar: { num: 2, ret: INT, params: [INT] },
+  print_str: { num: 3, ret: VOID, params: [ptr(CHAR)] },
+  exit: { num: 93, ret: VOID, params: [INT] },
+};
 
 const ARITH: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem", "&": "and", "|": "or", "^": "xor", "<<": "sll", ">>": "sra" };
-const frameSize = (locals: number) => (8 + 4 * locals + 15) & ~15;
+const CMP = new Set(["<", ">", "<=", ">=", "==", "!="]);
 
-interface Slot { off: number }
+type Sym = { kind: "local"; off: number; type: Type } | { kind: "global"; addr: number; type: Type };
 interface Loop { brk: string; cont: string }
 
+const fits = (off: number) => off >= -2048 && off <= 2047;
+const ld = (t: Type) => (t.k === "char" ? "lb" : "lw");
+const st = (t: Type) => (t.k === "char" ? "sb" : "sw");
+
 /**
- * Straightforward, unoptimised code, in the style of `gcc -O0`: every variable lives in a stack slot,
- * every expression result goes through a0, and temporaries are pushed on the stack. That is deliberate:
- * a student can read the stack frame, and every instruction carries the C line that produced it.
+ * Straightforward, unoptimised code, in the style of `gcc -O0`: every variable lives in memory, every expression
+ * result goes through a0, and temporaries are pushed on the stack. That is deliberate: a student can read the stack
+ * frame, and every instruction carries the C line that produced it.
  */
 export class CodeGen {
+  /** Initial image of the globals, loaded at DATA_BASE. */
+  readonly data: number[] = [];
+  /** String literals, loaded at RODATA_BASE. */
+  readonly rodata: number[] = [];
   private out: AsmLine[] = [];
   private cur: AsmLine[] = [];
   private labelN = 0;
-  private sigs = new Map<string, number>();
-  private scopes: Map<string, Slot>[] = [];
+  private sigs = new Map<string, Sig & { defined: boolean; line: number }>();
+  private globals = new Map<string, Sym>();
+  private strings = new Map<string, number>();
+  private scopes: Map<string, Sym>[] = [];
   private loops: Loop[] = [];
-  private locals = 0;
+  private frame = 8;
   private fn!: Func;
 
-  constructor(private funcs: Func[]) {}
+  constructor(private unit: Unit) {}
 
   private err(line: number, msg: string): never { throw new CompileError(line, 1, msg); }
   private emit(text: string, line: number) { this.cur.push({ text, line }); }
   private label(name: string) { this.cur.push({ text: `${name}:` }); }
   private fresh(tag: string) { return `.L${++this.labelN}_${tag}`; }
+  /** Run code generation and throw its output away, to learn a type without emitting anything. */
+  private scratch<T>(f: () => T): T {
+    const saved = this.cur;
+    this.cur = [];
+    try { return f(); } finally { this.cur = saved; }
+  }
 
   generate(): AsmLine[] {
-    for (const f of this.funcs) {
-      if (Object.hasOwn(BUILTINS, f.name)) this.err(f.line, `"${f.name}" is a built-in function and cannot be redefined`);
-      if (this.sigs.has(f.name)) this.err(f.line, `Function "${f.name}" is defined twice`);
-      this.sigs.set(f.name, f.params.length);
-    }
-    const main = this.funcs.find((f) => f.name === "main");
-    if (!main) this.err(1, 'The program has no "main" function');
+    for (const f of this.unit.funcs) this.register(f);
+    this.layoutGlobals();
+    const main = this.sigs.get("main");
+    if (!main || !main.defined) this.err(1, 'The program has no "main" function');
     if (main.params.length) this.err(main.line, '"main" takes no parameters in this compiler');
-    this.out.push({ text: "_start:" }, { text: "jal ra, main" }, { text: `li a7, ${BUILTINS.exit}` }, { text: "ecall" });
-    for (const f of this.funcs) this.func(f);
+    this.out.push({ text: "_start:" }, { text: "jal ra, main" }, { text: `li a7, ${BUILTINS.exit.num}` }, { text: "ecall" });
+    for (const f of this.unit.funcs) if (f.body) this.func(f);
+    for (const [name, s] of this.sigs) if (!s.defined) this.err(s.line, `Function "${name}" is declared but never defined`);
     return this.out;
   }
 
+  private register(f: Func) {
+    if (Object.hasOwn(BUILTINS, f.name)) this.err(f.line, `"${f.name}" is a built-in function and cannot be redefined`);
+    const params = f.params.map((p) => p.type);
+    const have = this.sigs.get(f.name);
+    if (!have) { this.sigs.set(f.name, { ret: f.ret, params, defined: !!f.body, line: f.line }); return; }
+    if (!same(have.ret, f.ret) || have.params.length !== params.length || params.some((p, i) => !same(p, have.params[i]))) {
+      this.err(f.line, `Conflicting declarations of "${f.name}": the return type or parameters differ from the earlier one`);
+    }
+    if (f.body && have.defined) this.err(f.line, `Function "${f.name}" is defined twice`);
+    if (f.body) have.defined = true;
+  }
+
+  // ---- static data
+  /** Reserve `size` zeroed bytes in a buffer, 4-aligned, and return the offset. */
+  private reserve(buf: number[], size: number): number {
+    while (buf.length % 4) buf.push(0);
+    const at = buf.length;
+    for (let i = 0; i < size; i++) buf.push(0);
+    return at;
+  }
+  private intern(s: string): number {
+    const have = this.strings.get(s);
+    if (have !== undefined) return have;
+    const addr = RODATA_BASE + this.rodata.length;
+    for (const c of s) this.rodata.push(c.charCodeAt(0) & 0xff);
+    this.rodata.push(0);
+    this.strings.set(s, addr);
+    return addr;
+  }
+  private resolveArray(d: DeclItem): Type {
+    const t = d.type;
+    if (t.k !== "array" || t.n >= 0) return t;
+    const init = d.init;
+    if (!init) this.err(d.line, `The array "${d.name}" needs a size or an initialiser, like ${d.name}[3] or ${d.name}[] = {1, 2, 3}`);
+    if (init.k === "list") {
+      if (!init.items.length) this.err(d.line, `The array "${d.name}" needs at least one element`);
+      return array(t.of, init.items.length);
+    }
+    if (t.of.k === "char" && init.e.k === "str") return array(t.of, init.e.s.length + 1);
+    return this.err(d.line, `The array "${d.name}" needs a size or an initialiser list like {1, 2, 3}`);
+  }
+
+  private layoutGlobals() {
+    for (const d of this.unit.globals) {
+      if (this.globals.has(d.name) || this.sigs.has(d.name) || Object.hasOwn(BUILTINS, d.name)) this.err(d.line, `"${d.name}" is already declared`);
+      const type = this.resolveArray(d);
+      const at = this.reserve(this.data, sizeOf(type));
+      this.globalInit(d, type).forEach((b, i) => { this.data[at + i] = b; });
+      this.globals.set(d.name, { kind: "global", addr: DATA_BASE + at, type });
+    }
+  }
+
+  private constValue(e: Expr, t: Type): number {
+    if (isPtr(t)) {
+      if (e.k === "num" && e.v === 0) return 0;
+      if (e.k === "str") return this.intern(e.s);
+      this.err(e.line, "A global pointer can only start as 0, NULL or a string literal");
+    }
+    const v = constEval(e);
+    if (v === null) this.err(e.line, "A global's initial value must be a constant, but this is not one");
+    return v;
+  }
+
+  private globalInit(d: DeclItem, type: Type): number[] {
+    const bytes: number[] = new Array(sizeOf(type)).fill(0);
+    if (!d.init) return bytes;
+    const put = (off: number, t: Type, e: Expr) => {
+      const v = this.constValue(e, t);
+      for (let i = 0; i < sizeOf(t); i++) bytes[off + i] = (v >> (8 * i)) & 0xff;
+    };
+    if (type.k === "array") {
+      const el = type.of;
+      if (d.init.k === "list") {
+        if (d.init.items.length > type.n) this.err(d.line, `Too many initialisers: the array "${d.name}" holds ${type.n}`);
+        d.init.items.forEach((e, i) => put(i * sizeOf(el), el, e));
+      } else if (el.k === "char" && d.init.e.k === "str") {
+        if (d.init.e.s.length > type.n) this.err(d.line, `The string is too long for "${d.name}", which holds ${type.n} characters`);
+        for (let i = 0; i < d.init.e.s.length; i++) bytes[i] = d.init.e.s.charCodeAt(i) & 0xff;
+      } else this.err(d.line, `The array "${d.name}" needs an initialiser list like {1, 2, 3}`);
+    } else {
+      if (d.init.k === "list") this.err(d.line, `"${d.name}" is not an array, so it cannot take a list in braces`);
+      put(0, type, d.init.e);
+    }
+    return bytes;
+  }
+
+  // ---- functions
   private func(f: Func) {
     this.fn = f;
     this.cur = [];
     this.scopes = [new Map()];
     this.loops = [];
-    this.locals = 0;
-    f.params.forEach((p) => this.declare(p, f.line));
-    this.stmt(f.body);
+    this.frame = 8;
+    const slots = f.params.map((p) => this.declare(p.name, p.type, f.line));
+    this.stmt(f.body!);
     if (f.name === "main") this.emit("li a0, 0", f.endLine);
-    const n = frameSize(this.locals);
-    if (n > 2040) this.err(f.line, `"${f.name}" has too many local variables for one stack frame`);
-    const L = (...t: string[]) => t.forEach((x) => this.out.push({ text: x, line: f.line }));
+    const n = (this.frame + 15) & ~15;
+    const L = (t: string, line: number) => this.out.push({ text: t, line });
     this.out.push({ text: `${f.name}:` });
-    L(`addi sp, sp, -${n}`, `sw ra, ${n - 4}(sp)`, `sw s0, ${n - 8}(sp)`, `addi s0, sp, ${n}`);
-    f.params.forEach((_, i) => this.out.push({ text: `sw a${i}, ${-(12 + 4 * i)}(s0)`, line: f.line }));
+    L("addi sp, sp, -16", f.line);
+    L("sw ra, 12(sp)", f.line);
+    L("sw s0, 8(sp)", f.line);
+    L("addi s0, sp, 16", f.line);
+    if (n - 16 > 2048) { L(`li t0, ${n - 16}`, f.line); L("sub sp, sp, t0", f.line); }
+    else if (n > 16) L(`addi sp, sp, -${n - 16}`, f.line);
+    slots.forEach((s, i) => L(`${st(s.type)} a${i}, ${s.off}(s0)`, f.line));
     this.out.push(...this.cur);
     this.out.push({ text: `.Lret_${f.name}:` });
-    for (const t of [`lw ra, ${n - 4}(sp)`, `lw s0, ${n - 8}(sp)`, `addi sp, sp, ${n}`, "ret"]) this.out.push({ text: t, line: f.endLine });
+    for (const t of ["lw ra, -4(s0)", "lw t0, -8(s0)", "mv sp, s0", "mv s0, t0", "ret"]) L(t, f.endLine);
   }
 
-  private declare(name: string, line: number): Slot {
+  private declare(name: string, type: Type, line: number): Extract<Sym, { kind: "local" }> {
     const scope = this.scopes[this.scopes.length - 1];
     if (scope.has(name)) this.err(line, `"${name}" is already declared in this scope`);
-    const slot = { off: -(12 + 4 * this.locals++) };
-    scope.set(name, slot);
-    return slot;
+    this.frame += (sizeOf(type) + 3) & ~3;
+    const sym = { kind: "local" as const, off: -this.frame, type };
+    scope.set(name, sym);
+    return sym;
   }
-  private lookup(name: string, line: number): Slot {
+  private lookup(name: string, line: number): Sym {
     for (let i = this.scopes.length - 1; i >= 0; i--) {
       const s = this.scopes[i].get(name);
       if (s) return s;
     }
+    const g = this.globals.get(name);
+    if (g) return g;
     return this.err(line, `"${name}" is not declared. Declare it with "int ${name};" before using it.`);
+  }
+
+  // ---- statements
+  private storeAt(off: number, store: string, reg: string, line: number) {
+    if (fits(off)) this.emit(`${store} ${reg}, ${off}(s0)`, line);
+    else {
+      this.emit(`li t1, ${off}`, line);
+      this.emit("add t1, s0, t1", line);
+      this.emit(`${store} ${reg}, 0(t1)`, line);
+    }
+  }
+
+  private localDecl(it: DeclItem) {
+    const type = this.resolveArray(it);
+    if (type.k !== "array") {
+      if (it.init) {
+        if (it.init.k === "list") this.err(it.line, `"${it.name}" is not an array, so it cannot take a list in braces`);
+        const t = this.rvalue(it.init.e);
+        this.convert(type, t, it.init.e, "used to initialise");
+        const sym = this.declare(it.name, type, it.line);
+        this.storeAt(sym.off, st(type), "a0", it.line);
+      } else this.declare(it.name, type, it.line);
+      return;
+    }
+    const sym = this.declare(it.name, type, it.line);
+    const init = it.init;
+    if (!init) return;
+    const el = type.of, sz = sizeOf(el);
+    const values: (Expr | number)[] = [];
+    if (init.k === "list") {
+      if (init.items.length > type.n) this.err(it.line, `Too many initialisers: the array "${it.name}" holds ${type.n}`);
+      values.push(...init.items);
+    } else if (el.k === "char" && init.e.k === "str") {
+      if (init.e.s.length > type.n) this.err(it.line, `The string is too long for "${it.name}", which holds ${type.n} characters`);
+      for (const ch of init.e.s) values.push(ch.charCodeAt(0) & 0xff);
+    } else this.err(it.line, `The array "${it.name}" needs an initialiser list like {1, 2, 3}`);
+    for (let i = 0; i < type.n; i++) {
+      const v = values[i];
+      if (v === undefined) { this.storeAt(sym.off + i * sz, st(el), "zero", it.line); continue; }
+      if (typeof v === "number") this.emit(`li a0, ${v}`, it.line);
+      else { this.convert(el, this.rvalue(v), v, "used to initialise"); }
+      this.storeAt(sym.off + i * sz, st(el), "a0", it.line);
+    }
   }
 
   private stmt(s: Stmt) {
@@ -89,17 +249,11 @@ export class CodeGen {
         s.body.forEach((x) => this.stmt(x));
         this.scopes.pop();
         return;
-      case "decl":
-        for (const it of s.items) {
-          if (it.init) this.expr(it.init);
-          const slot = this.declare(it.name, it.line);
-          if (it.init) this.emit(`sw a0, ${slot.off}(s0)`, it.line);
-        }
-        return;
+      case "decl": s.items.forEach((it) => this.localDecl(it)); return;
       case "expr": this.expr(s.e); return;
       case "if": {
         const elseL = this.fresh("else"), endL = this.fresh("endif");
-        this.expr(s.cond);
+        this.rvalue(s.cond);
         this.emit(`beqz a0, ${elseL}`, s.line);
         this.stmt(s.then);
         if (s.els) {
@@ -113,7 +267,7 @@ export class CodeGen {
       case "while": {
         const top = this.fresh("while"), end = this.fresh("endwhile");
         this.label(top);
-        this.expr(s.cond);
+        this.rvalue(s.cond);
         this.emit(`beqz a0, ${end}`, s.line);
         this.loops.push({ brk: end, cont: top });
         this.stmt(s.body);
@@ -128,7 +282,7 @@ export class CodeGen {
         if (s.init) this.stmt(s.init);
         this.label(top);
         if (s.cond) {
-          this.expr(s.cond);
+          this.rvalue(s.cond);
           this.emit(`beqz a0, ${end}`, s.line);
         }
         this.loops.push({ brk: end, cont: step });
@@ -141,12 +295,17 @@ export class CodeGen {
         this.scopes.pop();
         return;
       }
-      case "return":
-        if (s.e && this.fn.ret === "void") this.err(s.line, `"${this.fn.name}" is void, so it cannot return a value`);
-        if (!s.e && this.fn.ret === "int") this.err(s.line, `"${this.fn.name}" returns int, so "return" needs a value`);
-        if (s.e) this.expr(s.e);
+      case "return": {
+        const ret = this.fn.ret;
+        if (s.e && ret.k === "void") this.err(s.line, `"${this.fn.name}" is void, so it cannot return a value`);
+        if (!s.e && ret.k !== "void") this.err(s.line, `"${this.fn.name}" returns ${typeName(ret)}, so "return" needs a value`);
+        if (s.e) {
+          this.convert(ret, this.rvalue(s.e), s.e, "returned as");
+          if (ret.k === "char") this.trunc("a0", s.line);
+        }
         this.emit(`j .Lret_${this.fn.name}`, s.line);
         return;
+      }
       case "break": case "continue": {
         const l = this.loops[this.loops.length - 1];
         if (!l) this.err(s.line, `"${s.k}" can only be used inside a loop`);
@@ -156,90 +315,251 @@ export class CodeGen {
     }
   }
 
+  // ---- expressions
   private push(line: number) { this.emit("addi sp, sp, -4", line); this.emit("sw a0, 0(sp)", line); }
   private pop(reg: string, line: number) { this.emit(`lw ${reg}, 0(sp)`, line); this.emit("addi sp, sp, 4", line); }
+  private trunc(reg: string, line: number) { this.emit(`slli ${reg}, ${reg}, 24`, line); this.emit(`srai ${reg}, ${reg}, 24`, line); }
+  private load(t: Type, line: number) { this.emit(`${ld(t)} a0, 0(a0)`, line); }
+
+  private elemSize(t: Extract<Type, { k: "ptr" }>, line: number): number {
+    if (t.to.k === "void") this.err(line, "Arithmetic on a void * is not allowed. Cast it to char * first.");
+    return sizeOf(t.to);
+  }
+  /** Multiply an integer register by the size of what the pointer points to. */
+  private scale(reg: string, t: Extract<Type, { k: "ptr" }>, line: number) {
+    const sz = this.elemSize(t, line);
+    if (sz === 4) this.emit(`slli ${reg}, ${reg}, 2`, line);
+    else if (sz !== 1) { this.emit(`li t1, ${sz}`, line); this.emit(`mul ${reg}, ${reg}, t1`, line); }
+  }
+
+  /** Check that a value of type `from` can go where `to` is expected, like gcc does for the conversions that matter. */
+  private convert(to: Type, from: Type, e: Expr, what: string) {
+    if (from.k === "void") this.err(e.line, "A void value cannot be used here");
+    if (isInteger(to)) {
+      if (isPtr(from)) this.err(e.line, `${typeName(from)} cannot be ${what} ${typeName(to)}. Use a cast if you mean it.`);
+      return;
+    }
+    if (isPtr(to)) {
+      if (e.k === "num" && e.v === 0) return;
+      if (!isPtr(from)) this.err(e.line, `${typeName(from)} cannot be ${what} ${typeName(to)}. Use a cast if you mean it.`);
+      if (to.to.k === "void" || from.to.k === "void" || same(to.to, from.to)) return;
+      this.err(e.line, `${typeName(from)} cannot be ${what} ${typeName(to)}: they point to different types. Use a cast if you mean it.`);
+    }
+  }
+
+  /** Evaluate for a value. Arrays become the address of their first element. */
+  private rvalue(e: Expr): Type {
+    const t = this.expr(e);
+    if (t.k === "void") this.err(e.line, "A void value cannot be used here");
+    return t;
+  }
+
+  /** The local variable behind `e` if it can be reached with a single s0-relative load or store. */
+  private directLocal(e: Expr): Extract<Sym, { kind: "local" }> | null {
+    if (e.k !== "var") return null;
+    const s = this.lookup(e.name, e.line);
+    return s.kind === "local" && s.type.k !== "array" && fits(s.off) ? s : null;
+  }
+
+  private addrSym(s: Sym, line: number) {
+    if (s.kind === "global") this.emit(`li a0, ${s.addr}`, line);
+    else if (fits(s.off)) this.emit(`addi a0, s0, ${s.off}`, line);
+    else { this.emit(`li a0, ${s.off}`, line); this.emit("add a0, s0, a0", line); }
+  }
+
+  /** Leave the address of an lvalue in a0 and return the type of the object there. */
+  private addr(e: Expr): Type {
+    switch (e.k) {
+      case "var": {
+        const s = this.lookup(e.name, e.line);
+        this.addrSym(s, e.line);
+        return s.type;
+      }
+      case "deref": {
+        const t = this.rvalue(e.e);
+        if (!isPtr(t)) this.err(e.line, `Cannot dereference ${typeName(t)}: only a pointer can be dereferenced with *`);
+        if (t.to.k === "void") this.err(e.line, "Cannot dereference a void *. Cast it to a typed pointer first.");
+        return t.to;
+      }
+      case "index": {
+        const bt = this.rvalue(e.base);
+        if (!isPtr(bt)) this.err(e.line, `Only an array or a pointer can be indexed with [ ], not ${typeName(bt)}`);
+        this.push(e.line);
+        const it = this.rvalue(e.idx);
+        if (!isInteger(it)) this.err(e.line, "An array index must be an integer");
+        this.scale("a0", bt, e.line);
+        this.pop("t0", e.line);
+        this.emit("add a0, t0, a0", e.line);
+        if (bt.to.k === "void") this.err(e.line, "Cannot index a void *. Cast it to a typed pointer first.");
+        return bt.to;
+      }
+      default: return this.err(e.line, "That is not something with an address. Use a variable, *p or a[i].");
+    }
+  }
 
   /** Emit `a0 = x op y` where x and y are registers. */
-  private arith(op: string, x: string, y: string, line: number) {
+  private arith(op: string, x: string, y: string, line: number, unsigned = false) {
     if (Object.hasOwn(ARITH, op)) return this.emit(`${ARITH[op]} a0, ${x}, ${y}`, line);
+    const lt = unsigned ? "sltu" : "slt";
     switch (op) {
-      case "<": return this.emit(`slt a0, ${x}, ${y}`, line);
-      case ">": return this.emit(`slt a0, ${y}, ${x}`, line);
-      case "<=": this.emit(`slt a0, ${y}, ${x}`, line); return this.emit("xori a0, a0, 1", line);
-      case ">=": this.emit(`slt a0, ${x}, ${y}`, line); return this.emit("xori a0, a0, 1", line);
+      case "<": return this.emit(`${lt} a0, ${x}, ${y}`, line);
+      case ">": return this.emit(`${lt} a0, ${y}, ${x}`, line);
+      case "<=": this.emit(`${lt} a0, ${y}, ${x}`, line); return this.emit("xori a0, a0, 1", line);
+      case ">=": this.emit(`${lt} a0, ${x}, ${y}`, line); return this.emit("xori a0, a0, 1", line);
       case "==": this.emit(`sub a0, ${x}, ${y}`, line); return this.emit("seqz a0, a0", line);
       case "!=": this.emit(`sub a0, ${x}, ${y}`, line); return this.emit("snez a0, a0", line);
     }
     return this.err(line, `Operator "${op}" is not supported`);
   }
 
-  /** Evaluate an expression. The result is left in a0. */
-  private expr(e: Expr) {
+  /** `a0 = t0 op a0` with C's rules for pointers. Returns the type of the result. */
+  private binop(op: string, lt: Type, rt: Type, line: number): Type {
+    if (op === "+") {
+      if (isPtr(lt) && isPtr(rt)) this.err(line, "Two pointers cannot be added");
+      if (isPtr(lt)) { this.scale("a0", lt, line); this.arith("+", "t0", "a0", line); return lt; }
+      if (isPtr(rt)) { this.scale("t0", rt, line); this.arith("+", "t0", "a0", line); return rt; }
+    } else if (op === "-") {
+      if (isPtr(lt) && isPtr(rt)) {
+        if (!same(lt.to, rt.to)) this.err(line, `Cannot subtract ${typeName(rt)} from ${typeName(lt)}: they point to different types`);
+        const sz = this.elemSize(lt, line);
+        this.arith("-", "t0", "a0", line);
+        if (sz > 1) this.emit(`srai a0, a0, ${Math.log2(sz)}`, line);
+        return INT;
+      }
+      if (isPtr(lt)) { this.scale("a0", lt, line); this.arith("-", "t0", "a0", line); return lt; }
+      if (isPtr(rt)) this.err(line, "A pointer cannot be subtracted from an integer");
+    } else if (CMP.has(op)) {
+      this.arith(op, "t0", "a0", line, isPtr(lt) || isPtr(rt));
+      return INT;
+    } else if (isPtr(lt) || isPtr(rt)) this.err(line, `The operator ${op} cannot be used on a pointer`);
+    this.arith(op, "t0", "a0", line);
+    return INT;
+  }
+
+  /** Evaluate an expression. The result is left in a0 and its type is returned. */
+  private expr(e: Expr): Type {
     switch (e.k) {
-      case "num": this.emit(`li a0, ${e.v}`, e.line); return;
-      case "var": this.emit(`lw a0, ${this.lookup(e.name, e.line).off}(s0)`, e.line); return;
-      case "unary":
-        this.expr(e.e);
+      case "num": this.emit(`li a0, ${e.v}`, e.line); return INT;
+      case "str": this.emit(`li a0, ${this.intern(e.s)}`, e.line); return ptr(CHAR);
+      case "var": {
+        const s = this.lookup(e.name, e.line);
+        if (s.type.k === "array") { this.addrSym(s, e.line); return ptr(s.type.of); }
+        if (s.kind === "local" && fits(s.off)) this.emit(`${ld(s.type)} a0, ${s.off}(s0)`, e.line);
+        else { this.addrSym(s, e.line); this.load(s.type, e.line); }
+        return s.type;
+      }
+      case "deref": case "index": {
+        const t = this.addr(e);
+        this.load(t, e.line);
+        return t;
+      }
+      case "addr": {
+        const t = this.addr(e.e);
+        if (t.k === "array") this.err(e.line, "Taking the address of a whole array is not supported. The array's name already is its address.");
+        return ptr(t);
+      }
+      case "unary": {
+        const t = this.rvalue(e.e);
+        if (e.op !== "!" && isPtr(t)) this.err(e.line, `The operator ${e.op} cannot be used on a pointer`);
         this.emit(e.op === "-" ? "neg a0, a0" : e.op === "!" ? "seqz a0, a0" : "not a0, a0", e.line);
-        return;
-      case "bin":
-        this.expr(e.l);
+        return INT;
+      }
+      case "bin": {
+        const lt = this.rvalue(e.l);
         this.push(e.line);
-        this.expr(e.r);
+        const rt = this.rvalue(e.r);
         this.pop("t0", e.line);
-        this.arith(e.op, "t0", "a0", e.line);
-        return;
+        return this.binop(e.op, lt, rt, e.line);
+      }
       case "logic": {
         const short = this.fresh(e.op === "&&" ? "false" : "true"), end = this.fresh("endlogic");
-        this.expr(e.l);
+        this.rvalue(e.l);
         this.emit(`${e.op === "&&" ? "beqz" : "bnez"} a0, ${short}`, e.line);
-        this.expr(e.r);
+        this.rvalue(e.r);
         this.emit("snez a0, a0", e.line);
         this.emit(`j ${end}`, e.line);
         this.label(short);
         this.emit(`li a0, ${e.op === "&&" ? 0 : 1}`, e.line);
         this.label(end);
-        return;
+        return INT;
       }
       case "assign": {
-        const slot = this.lookup(e.name, e.line);
-        this.expr(e.e);
-        if (e.op !== "=") {
+        const tt = this.scratch(() => this.addr(e.target));
+        if (tt.k === "array") this.err(e.line, "Cannot assign to a whole array. Copy it element by element.");
+        if (e.op === "=") {
+          this.convert(tt, this.rvalue(e.e), e.e, "assigned to");
+          const direct = this.directLocal(e.target);
+          if (direct) this.emit(`${st(tt)} a0, ${direct.off}(s0)`, e.line);
+          else {
+            this.push(e.line);
+            this.addr(e.target);
+            this.pop("t0", e.line);
+            this.emit(`${st(tt)} t0, 0(a0)`, e.line);
+            this.emit("mv a0, t0", e.line);
+          }
+        } else {
+          this.addr(e.target);
           this.push(e.line);
-          this.emit(`lw a0, ${slot.off}(s0)`, e.line);
+          this.load(tt, e.line);
+          this.push(e.line);
+          const rt = this.rvalue(e.e);
           this.pop("t0", e.line);
-          this.arith(e.op.slice(0, -1), "a0", "t0", e.line);
+          this.convert(tt, this.binop(e.op.slice(0, -1), tt, rt, e.line), e.e, "assigned to");
+          this.pop("t1", e.line);
+          this.emit(`${st(tt)} a0, 0(t1)`, e.line);
         }
-        this.emit(`sw a0, ${slot.off}(s0)`, e.line);
-        return;
+        if (tt.k === "char") this.trunc("a0", e.line);
+        return tt;
       }
       case "incdec": {
-        const slot = this.lookup(e.name, e.line);
-        const d = e.op === "++" ? 1 : -1;
-        this.emit(`lw a0, ${slot.off}(s0)`, e.line);
-        if (e.prefix) {
-          this.emit(`addi a0, a0, ${d}`, e.line);
-          this.emit(`sw a0, ${slot.off}(s0)`, e.line);
-        } else {
-          this.emit(`addi t0, a0, ${d}`, e.line);
-          this.emit(`sw t0, ${slot.off}(s0)`, e.line);
+        const tt = this.scratch(() => this.addr(e.target));
+        if (!isInteger(tt) && !isPtr(tt)) this.err(e.line, `${e.op} needs a number or a pointer, not ${typeName(tt)}`);
+        const d = (e.op === "++" ? 1 : -1) * (isPtr(tt) ? this.elemSize(tt, e.line) : 1);
+        const direct = this.directLocal(e.target);
+        let where: string;
+        if (direct) { this.emit(`${ld(tt)} a0, ${direct.off}(s0)`, e.line); where = `${direct.off}(s0)`; }
+        else {
+          this.addr(e.target);
+          this.emit("mv t1, a0", e.line);
+          this.emit(`${ld(tt)} a0, 0(t1)`, e.line);
+          where = "0(t1)";
         }
-        return;
+        const dst = e.prefix ? "a0" : "t0";
+        this.emit(`addi ${dst}, a0, ${d}`, e.line);
+        if (tt.k === "char") this.trunc(dst, e.line);
+        this.emit(`${st(tt)} ${dst}, ${where}`, e.line);
+        return tt;
+      }
+      case "cast": {
+        this.rvalue(e.e);
+        if (e.to.k === "char") this.trunc("a0", e.line);
+        return e.to;
+      }
+      case "sizeofT": this.emit(`li a0, ${sizeOf(e.t)}`, e.line); return INT;
+      case "sizeofE": {
+        const inner = e.e;
+        const t = inner.k === "str" ? array(CHAR, inner.s.length + 1)
+          : inner.k === "var" ? this.lookup(inner.name, inner.line).type
+          : this.scratch(() => this.rvalue(inner));
+        this.emit(`li a0, ${sizeOf(t)}`, e.line);
+        return INT;
       }
       case "call": {
-        const want = Object.hasOwn(BUILTINS, e.name) ? 1 : this.sigs.get(e.name);
-        if (want === undefined) this.err(e.line, `Function "${e.name}" is not defined`);
+        const b = Object.hasOwn(BUILTINS, e.name) ? BUILTINS[e.name] : null;
+        const sig: Sig | undefined = b ?? this.sigs.get(e.name);
+        if (!sig) this.err(e.line, `Function "${e.name}" is not defined`);
+        const want = sig.params.length;
         if (e.args.length !== want) this.err(e.line, `"${e.name}" takes ${want} argument${want === 1 ? "" : "s"}, but ${e.args.length} ${e.args.length === 1 ? "was" : "were"} given`);
-        for (const a of e.args) {
-          this.expr(a);
+        e.args.forEach((a, i) => {
+          this.convert(sig.params[i], this.rvalue(a), a, "passed as");
           this.push(e.line);
-        }
+        });
         for (let i = e.args.length - 1; i >= 0; i--) this.pop(`a${i}`, e.line);
-        if (Object.hasOwn(BUILTINS, e.name)) {
-          this.emit(`li a7, ${BUILTINS[e.name]}`, e.line);
+        if (b) {
+          this.emit(`li a7, ${b.num}`, e.line);
           this.emit("ecall", e.line);
         } else this.emit(`jal ra, ${e.name}`, e.line);
-        return;
+        return sig.ret;
       }
     }
   }
