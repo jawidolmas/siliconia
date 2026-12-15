@@ -18,6 +18,10 @@ export interface Program {
   srcLines: (number | null)[];
   /** Label name to address. */
   labels: Record<string, number>;
+  /** Bytes loaded at DATA_BASE before the program runs: globals with their initial values. */
+  data?: number[];
+  /** Bytes loaded at RODATA_BASE, read-only: string literals. */
+  rodata?: number[];
 }
 
 const REGS: Record<string, number> = { fp: 8 };
