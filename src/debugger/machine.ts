@@ -1,10 +1,10 @@
 import type { Program } from "./asm";
 import type { DebugEvent, Provenance } from "./events";
 import { decode, disasm, regName } from "./isa";
-import { CODE_BASE, CODE_LIMIT, DATA_BASE, MEM_SIZE, STACK_TOP, regionOf, type Region } from "./memmap";
+import { CODE_BASE, CODE_LIMIT, DATA_BASE, DATA_LIMIT, MEM_SIZE, RODATA_BASE, RODATA_LIMIT, STACK_TOP, regionOf, type Region } from "./memmap";
 
 export type FaultKind =
-  | "null-deref" | "unmapped" | "stack-overflow" | "write-code" | "misaligned"
+  | "null-deref" | "unmapped" | "stack-overflow" | "write-code" | "write-readonly" | "misaligned"
   | "exec" | "illegal" | "divide-by-zero" | "bad-ecall" | "step-limit";
 export interface Fault { kind: FaultKind; message: string; addr?: number }
 
@@ -45,6 +45,7 @@ export const DEFAULT_MAX_STEPS = 200_000;
 
 export const SYS_PRINT_INT = 1;
 export const SYS_PUTCHAR = 2;
+export const SYS_PRINT_STR = 3;
 export const SYS_EXIT = 93;
 
 const hex = (n: number) => "0x" + (n >>> 0).toString(16).padStart(8, "0");
@@ -91,6 +92,7 @@ export class Machine {
   exitCode: number | null = null;
   fault: Fault | null = null;
   readonly codeEnd: number;
+  readonly rodataEnd: number;
   readonly maxSteps: number;
 
   constructor(readonly program: Program, opts: MachineOptions = {}) {
@@ -98,13 +100,19 @@ export class Machine {
     this.codeEnd = CODE_BASE + program.words.length * 4;
     if (this.codeEnd > CODE_LIMIT) throw new Error(`Program is too large: ${program.words.length} instructions, the code region holds ${(CODE_LIMIT - CODE_BASE) / 4}`);
     program.words.forEach((w, i) => this.view.setUint32(CODE_BASE + i * 4, w, true));
+    const rodata = program.rodata ?? [], data = program.data ?? [];
+    if (rodata.length > RODATA_LIMIT - RODATA_BASE) throw new Error(`Too many string literals: ${rodata.length} bytes, the read-only region holds ${RODATA_LIMIT - RODATA_BASE}`);
+    if (data.length > DATA_LIMIT - DATA_BASE) throw new Error(`Too much static data: ${data.length} bytes, the data region holds ${DATA_LIMIT - DATA_BASE}`);
+    this.rodataEnd = RODATA_BASE + ((rodata.length + 3) & ~3);
+    rodata.forEach((b, i) => { this.mem[RODATA_BASE + i] = b; });
+    data.forEach((b, i) => { this.mem[DATA_BASE + i] = b; });
     this.regs[2] = STACK_TOP;
     this.regs[3] = DATA_BASE;
   }
 
   /** The region an address is in. Subclasses may override it, for example a test that maps extra memory. */
   protected regionAt(addr: number): Region {
-    return regionOf(addr, this.codeEnd);
+    return regionOf(addr, this.codeEnd, this.rodataEnd);
   }
 
   private checkAccess(addr: number, size: number, write: boolean): Fault | null {
@@ -115,6 +123,7 @@ export class Machine {
       case "unmapped": return { kind: "unmapped", message: `Segmentation fault: ${hex(addr)} is not mapped`, addr };
       case "guard": return { kind: "stack-overflow", message: `Stack overflow: ${hex(addr)} is in the guard gap below the stack`, addr };
       case "code": return write ? { kind: "write-code", message: `Write to the code region at ${hex(addr)}: code is read-only`, addr } : null;
+      case "rodata": return write ? { kind: "write-readonly", message: `Write to read-only memory at ${hex(addr)}: string literals cannot be changed. Copy it into a char array first.`, addr } : null;
       default: return null;
     }
   }
@@ -231,6 +240,17 @@ export class Machine {
         } else if (num === SYS_PRINT_INT) {
           rec.out = String(arg);
           ev("runtime", "output", `Printed ${arg}`, {}, "runtime");
+        } else if (num === SYS_PRINT_STR) {
+          let text = "";
+          for (let p = arg >>> 0; ; p++) {
+            const f = this.checkAccess(p, 1, false);
+            if (f) return fail(f.kind, `print_str: ${f.message}`, p);
+            const c = this.mem[p];
+            if (c === 0) break;
+            text += String.fromCharCode(c);
+          }
+          rec.out = text;
+          ev("runtime", "output", `Printed string "${text.length > 40 ? text.slice(0, 40) + "..." : text}"`, {}, "runtime");
         } else if (num === SYS_PUTCHAR) {
           rec.out = String.fromCharCode(arg & 0xff);
           ev("runtime", "output", `Printed character ${arg & 0xff}`, {}, "runtime");
