@@ -1,16 +1,26 @@
+import { constEval } from "./consteval";
 import { CompileError, lex, type Token } from "./lexer";
+import { CHAR, INT, VOID, array, ptr, type Type } from "./types";
 
 export type Expr =
   | { k: "num"; v: number; line: number }
+  | { k: "str"; s: string; line: number }
   | { k: "var"; name: string; line: number }
   | { k: "call"; name: string; args: Expr[]; line: number }
   | { k: "unary"; op: "-" | "!" | "~"; e: Expr; line: number }
   | { k: "bin"; op: string; l: Expr; r: Expr; line: number }
   | { k: "logic"; op: "&&" | "||"; l: Expr; r: Expr; line: number }
-  | { k: "assign"; op: string; name: string; e: Expr; line: number }
-  | { k: "incdec"; op: "++" | "--"; prefix: boolean; name: string; line: number };
+  | { k: "assign"; op: string; target: Expr; e: Expr; line: number }
+  | { k: "incdec"; op: "++" | "--"; prefix: boolean; target: Expr; line: number }
+  | { k: "addr"; e: Expr; line: number }
+  | { k: "deref"; e: Expr; line: number }
+  | { k: "index"; base: Expr; idx: Expr; line: number }
+  | { k: "cast"; to: Type; e: Expr; line: number }
+  | { k: "sizeofT"; t: Type; line: number }
+  | { k: "sizeofE"; e: Expr; line: number };
 
-export interface DeclItem { name: string; init: Expr | null; line: number }
+export type Init = { k: "expr"; e: Expr } | { k: "list"; items: Expr[]; line: number };
+export interface DeclItem { name: string; type: Type; init: Init | null; line: number }
 export type Stmt =
   | { k: "decl"; items: DeclItem[]; line: number }
   | { k: "expr"; e: Expr; line: number }
@@ -22,10 +32,14 @@ export type Stmt =
   | { k: "continue"; line: number }
   | { k: "block"; body: Stmt[]; line: number; endLine: number };
 
-export interface Func { name: string; ret: "int" | "void"; params: string[]; body: Extract<Stmt, { k: "block" }>; line: number; endLine: number }
+export interface Param { name: string; type: Type }
+/** `body` is null for a prototype such as `int f(int);`. */
+export interface Func { name: string; ret: Type; params: Param[]; body: Extract<Stmt, { k: "block" }> | null; line: number; endLine: number }
+export interface Unit { funcs: Func[]; globals: DeclItem[] }
 
 const LEVELS: string[][] = [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", ">", "<=", ">="], ["<<", ">>"], ["+", "-"], ["*", "/", "%"]];
 const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="]);
+const LVALUES = new Set(["var", "deref", "index"]);
 
 class Parser {
   private p = 0;
@@ -44,32 +58,115 @@ class Parser {
     if (this.peek().kind !== "id") this.fail(`Expected a name ${why}, found "${this.peek().text}"`);
     return this.next();
   }
+  private typeStart = (o = 0) => this.is("int", o) || this.is("char", o) || this.is("void", o) || this.is("const", o);
 
-  program(): Func[] {
-    const funcs: Func[] = [];
-    while (this.peek().kind !== "eof") funcs.push(this.func());
-    return funcs;
+  // ---- types and declarators
+  private baseType(): Type {
+    while (this.accept("const")) { /* const is accepted and ignored */ }
+    const t = this.next();
+    const base = t.text === "int" ? INT : t.text === "char" ? CHAR : t.text === "void" ? VOID : this.fail(`Expected a type (int, char or void), found "${t.text}"`, t);
+    while (this.accept("const")) { /* ignored */ }
+    return base;
+  }
+  private stars(base: Type): Type {
+    let t = base;
+    while (this.accept("*")) { t = ptr(t); while (this.accept("const")) { /* ignored */ } }
+    return t;
+  }
+  /** `int`, `char *`, `void **`: a type with no name, as in a cast or sizeof. */
+  private typeName(): Type {
+    return this.stars(this.baseType());
+  }
+  /** Optional `[n]` or `[]` after a declared name. Returns the array type, or the type unchanged. */
+  private suffix(t: Type, name: Token): Type {
+    if (!this.accept("[")) return t;
+    let n = -1;
+    if (!this.is("]")) {
+      const at = this.peek();
+      const v = constEval(this.expr());
+      if (v === null) this.fail("An array size must be a constant number such as 10", at);
+      if (v <= 0) this.fail(`The array "${name.text}" must have at least one element`, at);
+      n = v;
+    }
+    this.expect("]", "to close the array size");
+    if (this.is("[")) this.fail("Arrays of arrays are not supported yet. Use one dimension and compute the index, like a[i * 3 + j].");
+    return array(t, n);
+  }
+  private declarator(base: Type): { name: Token; type: Type } {
+    const t = this.stars(base);
+    const name = this.ident("for the variable");
+    const type = this.suffix(t, name);
+    if (type.k === "void") this.fail(`"${name.text}" cannot be void. Use void * for a pointer to anything.`, name);
+    if (type.k === "array" && type.of.k === "void") this.fail(`"${name.text}" cannot be an array of void`, name);
+    return { name, type };
+  }
+  private init(): Init | null {
+    if (!this.accept("=")) return null;
+    if (this.is("{")) {
+      const open = this.next();
+      const items: Expr[] = [];
+      while (!this.is("}")) {
+        items.push(this.expr());
+        if (!this.accept(",")) break;
+      }
+      this.expect("}", "to close the initialiser list");
+      return { k: "list", items, line: open.line };
+    }
+    return { k: "expr", e: this.expr() };
+  }
+  private declList(base: Type): DeclItem[] {
+    const items: DeclItem[] = [];
+    do {
+      const { name, type } = this.declarator(base);
+      items.push({ name: name.text, type, init: this.init(), line: name.line });
+    } while (this.accept(","));
+    return items;
   }
 
-  private func(): Func {
-    const first = this.peek();
-    if (!this.is("int") && !this.is("void")) this.fail(`Expected "int" or "void" to start a function, found "${first.text}"`);
-    const ret = this.next().text as "int" | "void";
-    const name = this.ident("for the function");
-    if (!this.is("(")) this.fail("Global variables are not supported yet. Put variables inside a function.", this.peek());
-    this.next();
-    const params: string[] = [];
+  // ---- top level
+  program(): Unit {
+    const funcs: Func[] = [], globals: DeclItem[] = [];
+    while (this.peek().kind !== "eof") {
+      const start = this.peek();
+      if (!this.typeStart()) this.fail(`Expected a type (int, char or void) to start a declaration, found "${start.text}"`);
+      const base = this.baseType();
+      const save = this.p;
+      const t = this.stars(base);
+      const name = this.ident("for the function or variable");
+      if (this.is("(")) funcs.push(this.func(t, name, start.line));
+      else {
+        this.p = save;
+        globals.push(...this.declList(base));
+        this.expect(";", "after the global declaration");
+      }
+    }
+    return { funcs, globals };
+  }
+
+  private func(ret: Type, name: Token, line: number): Func {
+    this.expect("(", "");
+    const params: Param[] = [];
     if (this.is("void") && this.is(")", 1)) this.next();
     else if (!this.is(")")) {
       do {
-        this.expect("int", "for a parameter (only int parameters are supported so far)");
-        params.push(this.ident("for the parameter").text);
+        if (!this.typeStart()) this.fail(`Expected a type for a parameter (int, char, or a pointer), found "${this.peek().text}"`);
+        let type = this.stars(this.baseType());
+        const pname = this.peek().kind === "id" ? this.next().text : "";
+        if (this.accept("[")) {
+          if (!this.is("]")) constEval(this.expr());
+          this.expect("]", "to close the array parameter");
+          type = ptr(type);
+        }
+        if (type.k === "void") this.fail("A parameter cannot be void. Use void * for a pointer to anything.");
+        params.push({ name: pname, type });
       } while (this.accept(","));
     }
     this.expect(")", "after the parameters");
     if (params.length > 8) this.fail(`"${name.text}" has ${params.length} parameters. At most 8 are supported (they travel in registers a0 to a7).`, name);
+    if (this.accept(";")) return { name: name.text, ret, params, body: null, line, endLine: line };
+    if (params.some((p) => p.name === "")) this.fail(`Every parameter of "${name.text}" needs a name in a function definition`, name);
     const body = this.block();
-    return { name: name.text, ret, params, body, line: first.line, endLine: body.endLine };
+    return { name: name.text, ret, params, body, line, endLine: body.endLine };
   }
 
   private block(): Extract<Stmt, { k: "block" }> {
@@ -84,19 +181,14 @@ class Parser {
   }
 
   private decl(): Stmt {
-    const line = this.expect("int", "").line;
-    const items: DeclItem[] = [];
-    do {
-      const nm = this.ident("for the variable");
-      items.push({ name: nm.text, init: this.accept("=") ? this.expr() : null, line: nm.line });
-    } while (this.accept(","));
-    return { k: "decl", items, line };
+    const line = this.peek().line;
+    return { k: "decl", items: this.declList(this.baseType()), line };
   }
 
   private stmt(): Stmt {
     const t = this.peek();
     if (this.is("{")) return this.block();
-    if (this.is("int")) { const d = this.decl(); this.expect(";", "after the declaration"); return d; }
+    if (this.typeStart()) { const d = this.decl(); this.expect(";", "after the declaration"); return d; }
     if (this.accept("if")) {
       this.expect("(", "after if");
       const cond = this.expr();
@@ -113,7 +205,7 @@ class Parser {
     if (this.accept("for")) {
       this.expect("(", "after for");
       let init: Stmt | null = null;
-      if (this.is("int")) init = this.decl();
+      if (this.typeStart()) init = this.decl();
       else if (!this.is(";")) init = { k: "expr", e: this.expr(), line: this.peek().line };
       this.expect(";", "after the for initialiser");
       const cond = this.is(";") ? null : this.expr();
@@ -135,13 +227,19 @@ class Parser {
     return { k: "expr", e, line: t.line };
   }
 
+  // ---- expressions
+  private lvalue(e: Expr, tok: Token): Expr {
+    if (!LVALUES.has(e.k)) this.fail("The left side of an assignment must be a variable, a dereference like *p, or an element like a[i]", tok);
+    return e;
+  }
+
   private expr(): Expr {
     const l = this.binary(0);
     const t = this.peek();
     if (t.kind === "op" && ASSIGN.has(t.text)) {
-      if (l.k !== "var") this.fail("The left side of an assignment must be a variable (pointers and arrays come in a later step)", t);
+      this.lvalue(l, t);
       this.next();
-      return { k: "assign", op: t.text, name: l.name, e: this.expr(), line: t.line };
+      return { k: "assign", op: t.text, target: l, e: this.expr(), line: t.line };
     }
     return l;
   }
@@ -166,22 +264,57 @@ class Parser {
     if (this.accept("+")) return this.unary();
     if (this.accept("!")) return { k: "unary", op: "!", e: this.unary(), line: t.line };
     if (this.accept("~")) return { k: "unary", op: "~", e: this.unary(), line: t.line };
+    if (this.accept("*")) return { k: "deref", e: this.unary(), line: t.line };
+    if (this.accept("&")) return { k: "addr", e: this.unary(), line: t.line };
     if (this.is("++") || this.is("--")) {
       const op = this.next().text as "++" | "--";
-      return { k: "incdec", op, prefix: true, name: this.ident(`after ${op}`).text, line: t.line };
+      const target = this.unary();
+      if (!LVALUES.has(target.k)) this.fail(`${op} needs a variable, *p or a[i] to change`, t);
+      return { k: "incdec", op, prefix: true, target, line: t.line };
     }
-    const e = this.primary();
-    if ((this.is("++") || this.is("--")) && e.k === "var") {
-      const op = this.next().text as "++" | "--";
-      return { k: "incdec", op, prefix: false, name: e.name, line: t.line };
+    if (this.accept("sizeof")) {
+      if (this.is("(") && this.typeStart(1)) {
+        this.next();
+        const ty = this.typeName();
+        this.expect(")", "after the type in sizeof");
+        return { k: "sizeofT", t: ty, line: t.line };
+      }
+      return { k: "sizeofE", e: this.unary(), line: t.line };
     }
-    return e;
+    if (this.is("(") && this.typeStart(1)) {
+      this.next();
+      const to = this.typeName();
+      this.expect(")", "after the type in a cast");
+      return { k: "cast", to, e: this.unary(), line: t.line };
+    }
+    return this.postfix();
+  }
+
+  private postfix(): Expr {
+    let e = this.primary();
+    for (;;) {
+      const t = this.peek();
+      if (this.accept("[")) {
+        const idx = this.expr();
+        this.expect("]", "to close the index");
+        e = { k: "index", base: e, idx, line: t.line };
+      } else if ((this.is("++") || this.is("--")) && LVALUES.has(e.k)) {
+        const op = this.next().text as "++" | "--";
+        e = { k: "incdec", op, prefix: false, target: e, line: t.line };
+      } else return e;
+    }
   }
 
   private primary(): Expr {
     const t = this.next();
     if (t.kind === "num") return { k: "num", v: t.value, line: t.line };
+    if (t.kind === "str") {
+      let s = t.str ?? "";
+      while (this.peek().kind === "str") s += this.next().str ?? "";
+      return { k: "str", s, line: t.line };
+    }
     if (t.kind === "id") {
+      if (t.text === "NULL") return { k: "num", v: 0, line: t.line };
       if (!this.accept("(")) return { k: "var", name: t.text, line: t.line };
       const args: Expr[] = [];
       if (!this.is(")")) do args.push(this.expr()); while (this.accept(","));
@@ -197,6 +330,6 @@ class Parser {
   }
 }
 
-export function parse(src: string): Func[] {
+export function parse(src: string): Unit {
   return new Parser(lex(src)).program();
 }
