@@ -13,8 +13,15 @@ export interface CompileResult {
 
 /** Compile a C-subset program to RV32IM. Throws CompileError (bad C) or AsmError (a limit such as branch range). */
 export function compile(source: string): CompileResult {
-  const funcs = parse(source);
-  const asm = new CodeGen(funcs).generate();
+  const unit = parse(source);
+  const gen = new CodeGen(unit);
+  const asm = gen.generate();
   const program = assemble(asm);
-  return { program, asm, functions: funcs.map((f) => ({ name: f.name, line: f.line, endLine: f.endLine, address: program.labels[f.name] })) };
+  if (gen.data.length) program.data = gen.data;
+  if (gen.rodata.length) program.rodata = gen.rodata;
+  return {
+    program,
+    asm,
+    functions: unit.funcs.filter((f) => f.body).map((f) => ({ name: f.name, line: f.line, endLine: f.endLine, address: program.labels[f.name] })),
+  };
 }
