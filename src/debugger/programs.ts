@@ -2,7 +2,7 @@
  * Reference C programs for the debugger. Each one is valid C that native gcc also compiles
  * (print_int is a one-line helper there, see scripts/debugger_gcc_check.ts).
  * Their expected output and exit code are NOT written here by hand: they come from gcc, in expected.ts.
- * Callees come before callers because this compiler does not read prototypes yet.
+ * Written as valid C: callees before callers, or a prototype.
  */
 export interface RefCProgram { id: string; title: string; source: string }
 
@@ -220,6 +220,285 @@ int main() {
   print_int(r3);
   putchar(10);
   return total % 7;
+}
+`,
+  },
+  {
+    id: "arrays",
+    title: "An array: fill, sum, maximum, print backwards",
+    source: `int main() {
+  int a[8];
+  for (int i = 0; i < 8; i++) a[i] = i * i - 3 * i;
+  int sum = 0;
+  int max = a[0];
+  for (int i = 0; i < 8; i++) {
+    sum += a[i];
+    if (a[i] > max) max = a[i];
+  }
+  print_int(sum);
+  putchar(32);
+  print_int(max);
+  putchar(32);
+  for (int i = 7; i >= 0; i--) {
+    print_int(a[i]);
+    putchar(32);
+  }
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "bubble-sort",
+    title: "Bubble sort with a pointer swap",
+    source: `void swap(int *a, int *b) {
+  int t = *a;
+  *a = *b;
+  *b = t;
+}
+
+void sort(int *v, int n) {
+  for (int i = 0; i < n - 1; i++)
+    for (int j = 0; j < n - 1 - i; j++)
+      if (v[j] > v[j + 1]) swap(&v[j], &v[j + 1]);
+}
+
+int main() {
+  int v[8] = {5, 2, 9, 1, 7, 3, 8, 4};
+  sort(v, 8);
+  for (int i = 0; i < 8; i++) {
+    print_int(v[i]);
+    putchar(32);
+  }
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "pointer-chain",
+    title: "Pointers to pointers",
+    source: `int main() {
+  int x = 10;
+  int y = 20;
+  int *p = &x;
+  int *q = &y;
+  int **pp = &p;
+  **pp = **pp + 5;
+  *pp = q;
+  **pp = **pp * 2;
+  print_int(x);
+  putchar(32);
+  print_int(y);
+  putchar(32);
+  print_int(*p);
+  putchar(32);
+  print_int(p == q);
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "pointer-walk",
+    title: "Walking an array with pointers, and pointer differences",
+    source: `int main() {
+  int a[6] = {10, 20, 30, 40, 50, 60};
+  int *p = a;
+  int *end = a + 6;
+  int sum = 0;
+  while (p != end) {
+    sum += *p;
+    p++;
+  }
+  print_int(sum);
+  putchar(32);
+  print_int(end - a);
+  putchar(32);
+  print_int(*(a + 2));
+  putchar(32);
+  print_int(&a[5] - &a[1]);
+  putchar(32);
+  char *s = "walk";
+  char *t = s;
+  while (*t) t++;
+  print_int(t - s);
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "strings",
+    title: "Strings: length, copy, reverse, compare",
+    source: `int length(char *s) {
+  int n = 0;
+  while (s[n] != 0) n++;
+  return n;
+}
+
+void copy(char *dst, char *src) {
+  while (*src) {
+    *dst = *src;
+    dst++;
+    src++;
+  }
+  *dst = 0;
+}
+
+void reverse(char *s) {
+  int i = 0;
+  int j = length(s) - 1;
+  while (i < j) {
+    char t = s[i];
+    s[i] = s[j];
+    s[j] = t;
+    i++;
+    j--;
+  }
+}
+
+int compare(char *a, char *b) {
+  while (*a && *a == *b) {
+    a++;
+    b++;
+  }
+  return *a - *b;
+}
+
+int main() {
+  char buf[32];
+  copy(buf, "silicon");
+  print_str(buf);
+  putchar(32);
+  print_int(length(buf));
+  putchar(32);
+  reverse(buf);
+  print_str(buf);
+  putchar(32);
+  print_int(compare("abc", "abd") < 0);
+  putchar(32);
+  print_int(compare("same", "same"));
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "globals",
+    title: "Globals, a global array and a table of strings",
+    source: `int counter = 0;
+int table[5] = {2, 3, 5, 7, 11};
+char *names[3] = {"alpha", "beta", "gamma"};
+int total;
+
+void bump(int by) {
+  counter += by;
+  total = total + counter;
+}
+
+int main() {
+  for (int i = 0; i < 5; i++) bump(table[i]);
+  print_int(counter);
+  putchar(32);
+  print_int(total);
+  putchar(10);
+  for (int i = 0; i < 3; i++) {
+    print_str(names[i]);
+    putchar(32);
+  }
+  putchar(10);
+  return counter % 10;
+}
+`,
+  },
+  {
+    id: "sieve",
+    title: "Sieve of Eratosthenes on a global char array",
+    source: `char composite[100];
+
+int main() {
+  int count = 0;
+  for (int i = 2; i < 100; i++) {
+    if (composite[i] == 0) {
+      count++;
+      for (int j = i * 2; j < 100; j += i) composite[j] = 1;
+    }
+  }
+  print_int(count);
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "matrix",
+    title: "3 by 3 matrix product on flat arrays",
+    source: `int main() {
+  int a[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+  int b[9] = {9, 8, 7, 6, 5, 4, 3, 2, 1};
+  int c[9];
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) {
+      int s = 0;
+      for (int k = 0; k < 3; k++) s += a[i * 3 + k] * b[k * 3 + j];
+      c[i * 3 + j] = s;
+    }
+  for (int i = 0; i < 9; i++) {
+    print_int(c[i]);
+    if (i % 3 == 2) putchar(10);
+    else putchar(32);
+  }
+  return 0;
+}
+`,
+  },
+  {
+    id: "binary-search",
+    title: "Recursive binary search on an array parameter",
+    source: `int search(int a[], int lo, int hi, int key) {
+  if (lo > hi) return -1;
+  int mid = lo + (hi - lo) / 2;
+  if (a[mid] == key) return mid;
+  if (a[mid] < key) return search(a, mid + 1, hi, key);
+  return search(a, lo, mid - 1, key);
+}
+
+int main() {
+  int a[10] = {1, 3, 5, 7, 9, 11, 13, 15, 17, 19};
+  print_int(search(a, 0, 9, 13));
+  putchar(32);
+  print_int(search(a, 0, 9, 4));
+  putchar(32);
+  print_int(search(a, 0, 9, 1));
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "mutual-recursion",
+    title: "Prototypes and mutual recursion",
+    source: `int is_odd(int n);
+
+int is_even(int n) {
+  if (n == 0) return 1;
+  return is_odd(n - 1);
+}
+
+int is_odd(int n) {
+  if (n == 0) return 0;
+  return is_even(n - 1);
+}
+
+int main() {
+  print_int(is_even(10));
+  putchar(32);
+  print_int(is_odd(7));
+  putchar(32);
+  print_int(is_even(7));
+  putchar(10);
+  return 0;
 }
 `,
   },
