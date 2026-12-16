@@ -23,8 +23,8 @@ const message = (src: string): string => {
 };
 
 describe("reference C programs against native gcc", () => {
-  it("has twenty programs, each with gcc's expected result", () => {
-    expect(REF_C_PROGRAMS).toHaveLength(20);
+  it("has twenty-six programs, each with gcc's expected result", () => {
+    expect(REF_C_PROGRAMS).toHaveLength(26);
     expect(Object.keys(GCC_EXPECTED).sort()).toEqual(REF_C_PROGRAMS.map((p) => p.id).sort());
   });
   for (const p of REF_C_PROGRAMS) {
@@ -35,6 +35,7 @@ describe("reference C programs against native gcc", () => {
       expect(m.out).toBe(GCC_EXPECTED[p.id].output);
       expect(m.exitCode).toBe(GCC_EXPECTED[p.id].exit);
       expect(m.regs[2], "stack pointer is balanced at exit").toBe(STACK_TOP);
+      expect(m.leaks(), "every block is freed").toEqual([]);
     });
   }
 });
