@@ -1,11 +1,12 @@
 import type { Program } from "./asm";
 import type { DebugEvent, Provenance } from "./events";
 import { decode, disasm, regName } from "./isa";
-import { CODE_BASE, CODE_LIMIT, DATA_BASE, DATA_LIMIT, MEM_SIZE, RODATA_BASE, RODATA_LIMIT, STACK_TOP, regionOf, type Region } from "./memmap";
+import { CODE_BASE, CODE_LIMIT, DATA_BASE, DATA_LIMIT, HEAP_BASE, HEAP_LIMIT, HEAP_REDZONE, MEM_SIZE, RODATA_BASE, RODATA_LIMIT, STACK_TOP, regionOf, type Region } from "./memmap";
 
 export type FaultKind =
   | "null-deref" | "unmapped" | "stack-overflow" | "write-code" | "write-readonly" | "misaligned"
-  | "exec" | "illegal" | "divide-by-zero" | "bad-ecall" | "step-limit";
+  | "exec" | "illegal" | "divide-by-zero" | "bad-ecall" | "step-limit"
+  | "use-after-free" | "heap-overflow" | "heap-underflow" | "heap-wild" | "double-free" | "invalid-free";
 export interface Fault { kind: FaultKind; message: string; addr?: number }
 
 export interface RegChange { reg: number; before: number; after: number }
@@ -13,6 +14,27 @@ export interface RegChange { reg: number; before: number; after: number }
 export interface MemChange { addr: number; size: 1 | 2 | 4; before: number; after: number }
 /** The one data access an instruction makes. This is what the cache view will be fed with. */
 export interface Access { kind: "R" | "W"; addr: number; size: 1 | 2 | 4; value: number }
+
+/** One heap allocation, live or freed. The table of these is the simulated allocator's exact state. */
+export interface Block {
+  /** Address of the first usable byte. */
+  addr: number;
+  /** Bytes the program asked for. Only these are usable. */
+  size: number;
+  /** Bytes reserved for the block: `size` rounded up to a multiple of 8. */
+  cap: number;
+  state: "live" | "freed";
+  allocStep: number;
+  allocPc: number;
+  allocLine: number | null;
+  freeStep: number | null;
+  freePc: number | null;
+  freeLine: number | null;
+}
+/** A change to the allocation table. `before` is null when the block is new. */
+export interface HeapDelta { index: number; before: Block | null; after: Block; brkBefore: number; brkAfter: number }
+/** A run of bytes changed by a runtime call such as calloc, trimmed to the bytes that actually differ. */
+export interface BulkChange { addr: number; before: number[]; after: number[] }
 
 /**
  * Everything one instruction did, forward and backward. `reg` and `mem` hold both the old and the new value,
@@ -28,6 +50,10 @@ export interface StepRecord {
   line: number | null;
   reg: RegChange | null;
   mem: MemChange | null;
+  /** Set when the step changed the allocation table (malloc, calloc or free). */
+  heap: HeapDelta | null;
+  /** Set when the step changed a run of memory (calloc on reused memory). */
+  bulk: BulkChange | null;
   access: Access | null;
   /** Program output appended by this step. */
   out: string;
@@ -46,6 +72,9 @@ export const DEFAULT_MAX_STEPS = 200_000;
 export const SYS_PRINT_INT = 1;
 export const SYS_PUTCHAR = 2;
 export const SYS_PRINT_STR = 3;
+export const SYS_MALLOC = 4;
+export const SYS_FREE = 5;
+export const SYS_CALLOC = 6;
 export const SYS_EXIT = 93;
 
 const hex = (n: number) => "0x" + (n >>> 0).toString(16).padStart(8, "0");
@@ -94,6 +123,10 @@ export class Machine {
   readonly codeEnd: number;
   readonly rodataEnd: number;
   readonly maxSteps: number;
+  /** The allocation table, in address order. Replaced entry by entry, never edited in place, so records can share it. */
+  private blocks: Block[] = [];
+  /** Where the next fresh block would start (before its guard space). */
+  private brk = HEAP_BASE;
 
   constructor(readonly program: Program, opts: MachineOptions = {}) {
     this.maxSteps = opts.maxSteps ?? DEFAULT_MAX_STEPS;
@@ -123,9 +156,78 @@ export class Machine {
       case "unmapped": return { kind: "unmapped", message: `Segmentation fault: ${hex(addr)} is not mapped`, addr };
       case "guard": return { kind: "stack-overflow", message: `Stack overflow: ${hex(addr)} is in the guard gap below the stack`, addr };
       case "code": return write ? { kind: "write-code", message: `Write to the code region at ${hex(addr)}: code is read-only`, addr } : null;
+      case "heap": return this.heapFault(addr, size, write);
       case "rodata": return write ? { kind: "write-readonly", message: `Write to read-only memory at ${hex(addr)}: string literals cannot be changed. Copy it into a char array first.`, addr } : null;
       default: return null;
     }
+  }
+
+  // ---- the simulated heap
+  /** The allocation table. Blocks are never removed: freed ones stay, so a dangling access can be named exactly. */
+  allocations(): readonly Block[] { return this.blocks; }
+  /** Blocks still allocated. At exit these are the leaks. */
+  leaks(): Block[] { return this.blocks.filter((b) => b.state === "live"); }
+  /** End of the heap in use: addresses at or above it were never handed out. */
+  heapEnd(): number { return this.brk; }
+
+  /** Index of the block whose reserved span (guard space, bytes and rounding pad) contains `addr`, or -1. */
+  private findBlock(addr: number): number {
+    let lo = 0, hi = this.blocks.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1, b = this.blocks[mid];
+      if (addr < b.addr - HEAP_REDZONE) hi = mid - 1;
+      else if (addr >= b.addr + b.cap) lo = mid + 1;
+      else return mid;
+    }
+    return -1;
+  }
+
+  private heapFault(addr: number, size: number, write: boolean): Fault | null {
+    const verb = write ? "store" : "load";
+    const bytes = (n: number) => `${n} byte${n === 1 ? "" : "s"}`;
+    const i = this.findBlock(addr);
+    if (i < 0) return { kind: "heap-wild", message: `Heap ${verb} at ${hex(addr)} touches memory that was never allocated (the heap in use ends at ${hex(this.brk)})`, addr };
+    let b = this.blocks[i];
+    // An address in a block's guard space is usually an overflow of the block before it: blame the nearer edge.
+    if (addr < b.addr && i > 0) {
+      const prev = this.blocks[i - 1];
+      if (addr - (prev.addr + prev.size) <= b.addr - addr) b = prev;
+    }
+    const end = b.addr + b.size;
+    const where = `the ${b.size}-byte block at ${hex(b.addr)}`;
+    const allocated = b.allocLine === null ? "" : ` (allocated at line ${b.allocLine})`;
+    if (b.state === "freed") {
+      if (addr < end && addr + size > b.addr) {
+        const freed = b.freeLine === null ? "" : ` at line ${b.freeLine}`;
+        return { kind: "use-after-free", message: `Use after free: ${verb} of ${bytes(size)} at ${hex(addr)} is inside ${where}, which was freed${freed}${allocated}`, addr };
+      }
+      return { kind: "heap-overflow", message: `Heap buffer overflow: ${verb} of ${bytes(size)} at ${hex(addr)} is next to ${where}, which was already freed${allocated}`, addr };
+    }
+    if (addr >= b.addr && addr + size <= end) return null;
+    if (addr < b.addr) return { kind: "heap-underflow", message: `Heap buffer underflow: ${verb} of ${bytes(size)} at ${hex(addr)} is ${bytes(b.addr - addr)} before the start of ${where}${allocated}`, addr };
+    return { kind: "heap-overflow", message: `Heap buffer overflow: ${verb} of ${bytes(size)} at ${hex(addr)} is ${bytes(addr + size - end)} past the end of ${where}${allocated}`, addr };
+  }
+
+  /**
+   * Decide what malloc(size) does, without changing anything. Fresh memory comes from the top of the heap. Freed
+   * blocks are not reused until the heap runs out, so a dangling pointer keeps being caught. Then the oldest freed
+   * block that is big enough is reused. Returns null when there is no room.
+   */
+  private planAlloc(size: number, step: number, pc: number, line: number | null): { delta: HeapDelta; addr: number; reused: boolean } | null {
+    const cap = Math.ceil(size / 8) * 8;
+    if (cap > HEAP_LIMIT - HEAP_BASE) return null;
+    const mk = (addr: number, c: number): Block => ({ addr, size, cap: c, state: "live", allocStep: step, allocPc: pc, allocLine: line, freeStep: null, freePc: null, freeLine: null });
+    const addr = this.brk + HEAP_REDZONE;
+    if (addr + cap <= HEAP_LIMIT) {
+      return { delta: { index: this.blocks.length, before: null, after: mk(addr, cap), brkBefore: this.brk, brkAfter: addr + cap }, addr, reused: false };
+    }
+    let best = -1;
+    this.blocks.forEach((b, i) => {
+      if (b.state === "freed" && b.cap >= cap && (best < 0 || b.freeStep! < this.blocks[best].freeStep!)) best = i;
+    });
+    if (best < 0) return null;
+    const old = this.blocks[best];
+    return { delta: { index: best, before: old, after: mk(old.addr, old.cap), brkBefore: this.brk, brkAfter: this.brk }, addr: old.addr, reused: true };
   }
 
   private peek(addr: number, size: 1 | 2 | 4): number {
@@ -143,7 +245,7 @@ export class Machine {
     const n = this.steps, cycle = n + 1, pc = this.pc;
     const inCode = pc % 4 === 0 && pc >= CODE_BASE && pc < this.codeEnd;
     const line = inCode ? (this.program.srcLines[(pc - CODE_BASE) >> 2] ?? null) : null;
-    const rec: StepRecord = { n, pc, nextPc: pc, word: 0, text: "", line, reg: null, mem: null, access: null, out: "", end: null, exitCode: null, fault: null, events: [] };
+    const rec: StepRecord = { n, pc, nextPc: pc, word: 0, text: "", line, reg: null, mem: null, heap: null, bulk: null, access: null, out: "", end: null, exitCode: null, fault: null, events: [] };
     const ev = (component: string, kind: string, detail: string, extra: { before?: unknown; after?: unknown } = {}, provenance: Provenance = "core") => {
       rec.events.push({ cycle, component, kind, detail, ...extra, provenance, pc, line });
     };
@@ -237,9 +339,56 @@ export class Machine {
           rec.end = "exit";
           rec.exitCode = arg;
           ev("runtime", "exit", `Program exited with code ${arg}`, {}, "runtime");
+          const live = this.leaks();
+          if (live.length) {
+            for (const b of live.slice(0, 10)) ev("heap", "leak", `Leaked ${b.size} byte${b.size === 1 ? "" : "s"} at ${hex(b.addr)}${b.allocLine === null ? "" : ` (allocated at line ${b.allocLine})`}`, {}, "runtime");
+            const total = live.reduce((t, b) => t + b.size, 0);
+            ev("heap", "leak-summary", `${live.length} block${live.length === 1 ? "" : "s"} (${total} bytes) still allocated at exit`, {}, "runtime");
+          }
         } else if (num === SYS_PRINT_INT) {
           rec.out = String(arg);
           ev("runtime", "output", `Printed ${arg}`, {}, "runtime");
+        } else if (num === SYS_MALLOC || num === SYS_CALLOC) {
+          const calloc = num === SYS_CALLOC;
+          const x = arg >>> 0, y = regs[11] >>> 0;
+          const size = calloc ? x * y : x;
+          const name = calloc ? `calloc(${x}, ${y})` : `malloc(${x})`;
+          const plan = size > 0xffffffff ? null : this.planAlloc(size, n, pc, line);
+          if (!plan) {
+            setReg(10, 0);
+            ev("heap", "malloc-fail", `${name} failed: not enough heap, returned NULL`, {}, "runtime");
+          } else {
+            rec.heap = plan.delta;
+            if (calloc) {
+              const old = Array.from(this.mem.subarray(plan.addr, plan.addr + size));
+              const lo = old.findIndex((v) => v !== 0);
+              if (lo >= 0) {
+                const hi = old.length - 1 - [...old].reverse().findIndex((v) => v !== 0);
+                const before = old.slice(lo, hi + 1);
+                rec.bulk = { addr: plan.addr + lo, before, after: new Array(before.length).fill(0) };
+              }
+            }
+            setReg(10, plan.addr);
+            ev("heap", "malloc", `${name} returned ${hex(plan.addr)}${plan.reused ? " (reusing a freed block)" : ""}`, { after: plan.addr }, "runtime");
+          }
+        } else if (num === SYS_FREE) {
+          const p = arg >>> 0;
+          if (p === 0) ev("heap", "free", "free(NULL): nothing to do", {}, "runtime");
+          else {
+            const i = this.findBlock(p);
+            const b = i >= 0 ? this.blocks[i] : undefined;
+            if (!b || b.addr !== p) {
+              const why = b && p > b.addr && p < b.addr + b.size
+                ? `${hex(p)} is inside the ${b.size}-byte block at ${hex(b.addr)}; free needs the address malloc returned`
+                : `${hex(p)} was not returned by malloc`;
+              return fail("invalid-free", `Invalid free: ${why}`, p);
+            }
+            if (b.state === "freed") {
+              return fail("double-free", `Double free: the block at ${hex(p)} was already freed${b.freeLine === null ? "" : ` at line ${b.freeLine}`}`, p);
+            }
+            rec.heap = { index: i, before: b, after: { ...b, state: "freed", freeStep: n, freePc: pc, freeLine: line }, brkBefore: this.brk, brkAfter: this.brk };
+            ev("heap", "free", `free(${hex(p)}): ${b.size} byte${b.size === 1 ? "" : "s"} released`, {}, "runtime");
+          }
         } else if (num === SYS_PRINT_STR) {
           let text = "";
           for (let p = arg >>> 0; ; p++) {
@@ -272,6 +421,13 @@ export class Machine {
     if (this.steps !== rec.n) throw new Error(`Cannot apply step ${rec.n}: the machine is at step ${this.steps}`);
     if (rec.reg) this.regs[rec.reg.reg] = rec.reg.after;
     if (rec.mem) this.poke(rec.mem.addr, rec.mem.size, rec.mem.after);
+    if (rec.bulk) this.mem.set(rec.bulk.after, rec.bulk.addr);
+    if (rec.heap) {
+      const h = rec.heap;
+      if (h.index === this.blocks.length) this.blocks.push({ ...h.after });
+      else this.blocks[h.index] = { ...h.after };
+      this.brk = h.brkAfter;
+    }
     this.pc = rec.nextPc;
     this.out += rec.out;
     this.steps = rec.n + 1;
@@ -287,6 +443,13 @@ export class Machine {
     if (this.steps !== rec.n + 1) throw new Error(`Cannot revert step ${rec.n}: the machine is at step ${this.steps}`);
     if (rec.reg) this.regs[rec.reg.reg] = rec.reg.before;
     if (rec.mem) this.poke(rec.mem.addr, rec.mem.size, rec.mem.before);
+    if (rec.bulk) this.mem.set(rec.bulk.before, rec.bulk.addr);
+    if (rec.heap) {
+      const h = rec.heap;
+      if (h.before === null) this.blocks.length = h.index;
+      else this.blocks[h.index] = { ...h.before };
+      this.brk = h.brkBefore;
+    }
     this.pc = rec.pc;
     this.out = this.out.slice(0, this.out.length - rec.out.length);
     this.steps = rec.n;
@@ -301,6 +464,6 @@ export class Machine {
   fingerprint(): string {
     let h = 0x811c9dc5;
     for (let i = 0; i < this.mem.length; i++) h = Math.imul(h ^ this.mem[i], 0x01000193);
-    return [this.pc, this.steps, this.halted ? 1 : 0, this.exitCode, this.out, this.regs.join(","), (h >>> 0).toString(16)].join("|");
+    return [this.pc, this.steps, this.halted ? 1 : 0, this.exitCode, this.out, this.regs.join(","), (h >>> 0).toString(16), this.brk, JSON.stringify(this.blocks)].join("|");
   }
 }
