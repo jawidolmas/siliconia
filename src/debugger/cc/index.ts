@@ -19,6 +19,16 @@ export function compile(source: string): CompileResult {
   const program = assemble(asm);
   if (gen.data.length) program.data = gen.data;
   if (gen.rodata.length) program.rodata = gen.rodata;
+  const at = (label: string) => program.labels[label];
+  program.debug = {
+    globals: gen.globalVars,
+    funcs: gen.funcVars.map((f) => ({
+      name: f.name,
+      frameAt: at(f.frameAt),
+      leaveAt: at(f.leaveAt),
+      vars: f.vars.map((v) => ({ ...v.info, from: at(v.from), to: at(v.to) })),
+    })),
+  };
   return {
     program,
     asm,
