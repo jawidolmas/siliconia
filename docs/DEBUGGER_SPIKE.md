@@ -171,6 +171,11 @@ the reference programs avoid printing a pointer's size.
   pointer scaling, char truncation, unsigned pointer compare, read-only enforcement, static data loading, large frames,
   overflow, use-after-free, double free, leak reporting, heap undo, block reuse order, calloc zeroing, guard blame).
 
+## First panels
+
+`#/lab/debugger` shows source, call stack and variables, memory, registers and the heap table. `session.ts` steps the
+trace by source line or instruction; `view.ts` turns machine state into panel rows. Panels never recompute execution.
+
 ## Next
 
-1. The first panels over the trace: source, registers, memory and call stack, heap table.
+1. Link the views: select a variable or heap block and follow it in memory and source.
