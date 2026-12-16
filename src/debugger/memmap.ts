@@ -6,7 +6,7 @@
  *   0x00001000 - 0x00007fff  code (read-only; filled from the program)
  *   0x00008000 - 0x0000ffff  read-only data: string literals (writing to it is a fault, as in real C)
  *   0x00010000 - 0x0001ffff  globals and static data (initial values are loaded before the program runs)
- *   0x00020000 - 0x0005ffff  heap
+ *   0x00020000 - 0x0005ffff  heap (simulated malloc and free; every access is checked against the allocation table)
  *   0x00060000 - 0x0006ffff  guard gap; touching it means the stack ran away
  *   0x00070000 - 0x0007ffff  stack (grows down from STACK_TOP)
  */
@@ -19,6 +19,8 @@ export const DATA_BASE = 0x10000;
 export const DATA_LIMIT = 0x20000;
 export const HEAP_BASE = 0x20000;
 export const HEAP_LIMIT = 0x60000;
+/** Bytes of guard space before every heap block. Overflowing a block lands in it or in the block's rounding pad, so it is caught. */
+export const HEAP_REDZONE = 16;
 export const STACK_LIMIT = 0x70000;
 export const STACK_TOP = 0x80000;
 
