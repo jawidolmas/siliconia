@@ -655,4 +655,119 @@ int main() {
 }
 `,
   },
+  {
+    id: "struct-fields",
+    title: "Struct members, padding, nesting and copying",
+    source: `struct Point { int x; int y; };
+struct Box { char tag; struct Point min; struct Point max; char name[6]; };
+struct Box g = {'a', {1, 2}, {3, 4}, "box"};
+int area(struct Box *b) {
+  return (b->max.x - b->min.x) * (b->max.y - b->min.y);
+}
+int main() {
+  struct Box c = g;
+  c.max.x = 11;
+  c.tag++;
+  print_int(area(&g));
+  putchar(32);
+  print_int(area(&c));
+  putchar(32);
+  putchar(c.tag);
+  print_str(c.name);
+  putchar(32);
+  g = c;
+  print_int(g.max.x + sizeof(struct Point) + sizeof(struct Box));
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "struct-array",
+    title: "An array of structs, sorted by swapping whole structs",
+    source: `struct Item { char id; int weight; };
+int main() {
+  struct Item items[4] = {{'d', 40}, {'b', 20}, {'c', 30}, {'a', 10}};
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3 - i; j++)
+      if (items[j].weight > items[j + 1].weight) {
+        struct Item t = items[j];
+        items[j] = items[j + 1];
+        items[j + 1] = t;
+      }
+  struct Item *end = items + 4;
+  for (struct Item *p = items; p < end; p++) putchar(p->id);
+  putchar(32);
+  print_int(end - items);
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "struct-list",
+    title: "A linked list built, reversed and freed",
+    source: `struct Node { int value; struct Node *next; };
+struct Node *push(struct Node *head, int value) {
+  struct Node *n = malloc(sizeof(struct Node));
+  n->value = value;
+  n->next = head;
+  return n;
+}
+struct Node *reverse(struct Node *head) {
+  struct Node *done = NULL;
+  while (head) {
+    struct Node *next = head->next;
+    head->next = done;
+    done = head;
+    head = next;
+  }
+  return done;
+}
+int main() {
+  struct Node *head = NULL;
+  for (int i = 1; i <= 5; i++) head = push(head, i * i);
+  head = reverse(head);
+  while (head) {
+    struct Node *next = head->next;
+    print_int(head->value);
+    putchar(32);
+    free(head);
+    head = next;
+  }
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "struct-tree",
+    title: "A binary search tree inserted into and walked in order",
+    source: `struct Tree { int key; struct Tree *left; struct Tree *right; };
+struct Tree *insert(struct Tree *t, int key) {
+  if (!t) {
+    t = calloc(1, sizeof(struct Tree));
+    t->key = key;
+  } else if (key < t->key) t->left = insert(t->left, key);
+  else t->right = insert(t->right, key);
+  return t;
+}
+void walk(struct Tree *t) {
+  if (!t) return;
+  walk(t->left);
+  print_int(t->key);
+  putchar(32);
+  walk(t->right);
+  free(t);
+}
+int main() {
+  int keys[7] = {50, 30, 70, 20, 40, 60, 80};
+  struct Tree *root = NULL;
+  for (int i = 0; i < 7; i++) root = insert(root, keys[i]);
+  walk(root);
+  putchar(10);
+  return 0;
+}
+`,
+  },
 ];
