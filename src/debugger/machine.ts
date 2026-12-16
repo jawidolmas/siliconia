@@ -57,7 +57,9 @@ export interface StepRecord {
   mem: MemChange | null;
   /** Set when the step changed the allocation table (malloc, calloc or free). */
   heap: HeapDelta | null;
-  /** Set when the step changed a run of memory (calloc on reused memory). */
+  /** Set when realloc gave back the old block, after `heap` added the new one. */
+  released: HeapDelta | null;
+  /** Set when the step changed a run of memory (calloc on reused memory, or the bytes realloc copied). */
   bulk: BulkChange | null;
   /** Set when the step created or gave back a stack frame. */
   frame: FrameDelta | null;
@@ -82,6 +84,8 @@ export const SYS_PRINT_STR = 3;
 export const SYS_MALLOC = 4;
 export const SYS_FREE = 5;
 export const SYS_CALLOC = 6;
+export const SYS_PRINT_UINT = 7;
+export const SYS_REALLOC = 8;
 export const SYS_EXIT = 93;
 
 const hex = (n: number) => "0x" + (n >>> 0).toString(16).padStart(8, "0");
@@ -288,7 +292,7 @@ export class Machine {
     const n = this.steps, cycle = n + 1, pc = this.pc;
     const inCode = pc % 4 === 0 && pc >= CODE_BASE && pc < this.codeEnd;
     const line = inCode ? (this.program.srcLines[(pc - CODE_BASE) >> 2] ?? null) : null;
-    const rec: StepRecord = { n, pc, nextPc: pc, word: 0, text: "", line, reg: null, mem: null, heap: null, bulk: null, frame: null, access: null, out: "", end: null, exitCode: null, fault: null, events: [] };
+    const rec: StepRecord = { n, pc, nextPc: pc, word: 0, text: "", line, reg: null, mem: null, heap: null, released: null, bulk: null, frame: null, access: null, out: "", end: null, exitCode: null, fault: null, events: [] };
     const ev = (component: string, kind: string, detail: string, extra: { before?: unknown; after?: unknown } = {}, provenance: Provenance = "core") => {
       rec.events.push({ cycle, component, kind, detail, ...extra, provenance, pc, line });
     };
@@ -391,6 +395,42 @@ export class Machine {
         } else if (num === SYS_PRINT_INT) {
           rec.out = String(arg);
           ev("runtime", "output", `Printed ${arg}`, {}, "runtime");
+        } else if (num === SYS_PRINT_UINT) {
+          rec.out = String(arg >>> 0);
+          ev("runtime", "output", `Printed ${arg >>> 0}`, {}, "runtime");
+        } else if (num === SYS_REALLOC) {
+          const p = arg >>> 0, size = regs[11] >>> 0;
+          const name = `realloc(${hex(p)}, ${size})`;
+          let i = -1;
+          if (p !== 0) {
+            i = this.findBlock(p);
+            const b = i >= 0 ? this.blocks[i] : undefined;
+            if (!b || b.addr !== p) return fail("invalid-free", `Invalid realloc: ${hex(p)} was not returned by malloc`, p);
+            if (b.state === "freed") return fail("double-free", `Invalid realloc: the block at ${hex(p)} was already freed${b.freeLine === null ? "" : ` at line ${b.freeLine}`}`, p);
+          }
+          const old = i >= 0 ? this.blocks[i] : null;
+          const release = (brk: number): HeapDelta => ({ index: i, before: old, after: { ...old!, state: "freed", freeStep: n, freePc: pc, freeLine: line }, brkBefore: brk, brkAfter: brk });
+          if (old && size === 0) {
+            rec.heap = release(this.brk);
+            setReg(10, 0);
+            ev("heap", "realloc", `${name}: ${old.size} bytes released, returned NULL`, {}, "runtime");
+          } else {
+            // Always a new block, so a pointer kept from before the call is caught when it is used.
+            const plan = this.planAlloc(size, n, pc, line);
+            if (!plan) {
+              setReg(10, 0);
+              ev("heap", "malloc-fail", `${name} failed: not enough heap, returned NULL. The old block is unchanged.`, {}, "runtime");
+            } else {
+              rec.heap = plan.delta;
+              const keep = old ? Math.min(old.size, size) : 0;
+              if (old) {
+                rec.released = release(plan.delta.brkAfter);
+                if (keep) rec.bulk = { addr: plan.addr, before: Array.from(this.mem.subarray(plan.addr, plan.addr + keep)), after: Array.from(this.mem.subarray(p, p + keep)) };
+              }
+              setReg(10, plan.addr);
+              ev("heap", "realloc", `${name} returned ${hex(plan.addr)}${old ? `, copied ${keep} byte${keep === 1 ? "" : "s"} and freed the old block` : ""}`, { before: p, after: plan.addr }, "runtime");
+            }
+          }
         } else if (num === SYS_MALLOC || num === SYS_CALLOC) {
           const calloc = num === SYS_CALLOC;
           const x = arg >>> 0, y = regs[11] >>> 0;
@@ -476,6 +516,7 @@ export class Machine {
       else this.blocks[h.index] = { ...h.after };
       this.brk = h.brkAfter;
     }
+    if (rec.released) this.blocks[rec.released.index] = { ...rec.released.after };
     if (rec.frame) {
       if (rec.frame.kind === "push") this.stack.push(rec.frame.frame);
       else this.stack.pop();
@@ -496,6 +537,7 @@ export class Machine {
     if (rec.reg) this.regs[rec.reg.reg] = rec.reg.before;
     if (rec.mem) this.poke(rec.mem.addr, rec.mem.size, rec.mem.before);
     if (rec.bulk) this.mem.set(rec.bulk.before, rec.bulk.addr);
+    if (rec.released) this.blocks[rec.released.index] = { ...rec.released.before! };
     if (rec.heap) {
       const h = rec.heap;
       if (h.before === null) this.blocks.length = h.index;
