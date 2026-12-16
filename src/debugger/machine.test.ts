@@ -155,7 +155,7 @@ describe("machine: faults stop the run at the faulting instruction and change no
     expect(kind).toBe("divide-by-zero");
     expect(t.machine.regs[12]).toBe(0);
   });
-  it("an unknown environment call", () => expect(faultOf("li a7, 7\necall").kind).toBe("bad-ecall"));
+  it("an unknown environment call", () => expect(faultOf("li a7, 99\necall").kind).toBe("bad-ecall"));
   it("the trace cap, with a clear message", () => {
     const t = run("loop: j loop", 50);
     expect(t.machine.steps).toBe(50);
