@@ -22,6 +22,8 @@ export interface FuncInfo {
   name: string;
   /** Address of the instruction that sets s0: the frame exists once it has run. */
   frameAt: number;
+  /** Address of the first instruction after the parameters are stored. */
+  bodyAt: number;
   /** Address of the instruction that gives the frame back. */
   leaveAt: number;
   vars: VarInfo[];
