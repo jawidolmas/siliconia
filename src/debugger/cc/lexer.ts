@@ -5,11 +5,12 @@ export class CompileError extends Error {
 }
 
 export type TokKind = "num" | "str" | "id" | "kw" | "op" | "eof";
-export interface Token { kind: TokKind; text: string; value: number; line: number; col: number; str?: string }
+export interface Token { kind: TokKind; text: string; value: number; line: number; col: number; str?: string; unsigned?: boolean }
 
-const KEYWORDS = new Set(["int", "char", "void", "const", "sizeof", "if", "else", "while", "for", "return", "break", "continue", "struct"]);
+const KEYWORDS = new Set(["int", "char", "void", "const", "sizeof", "if", "else", "while", "for", "return", "break", "continue", "struct", "unsigned", "signed", "short", "long"]);
 /** C features that are planned but not built yet. They get a clear message instead of a confusing syntax error. */
-const LATER = new Set(["short", "long", "unsigned", "signed", "float", "double", "union", "enum", "typedef", "static", "switch", "case", "default", "do", "goto"]);
+const LATER = new Set(["float", "double", "union", "enum", "typedef", "static", "switch", "case", "default", "do", "goto"]);
+const OPS3 = ["<<=", ">>="];
 const OPS2 = ["->", "==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>"];
 const OPS1 = "+-*/%<>=!&|^~(){}[];,.";
 const ESCAPES: Record<string, number> = { n: 10, t: 9, r: 13, "0": 0, "\\": 92, "'": 39, '"': 34 };
@@ -41,18 +42,22 @@ export function lex(src: string): Token[] {
       const m = /^(0[xX][0-9a-fA-F]+|\d+)/.exec(src.slice(i))!;
       i += m[0].length;
       if (src[i] === "." && /\d/.test(src[i + 1] ?? "")) err("Numbers with a decimal point are not supported: this compiler has no float or double", at);
-      if (/[A-Za-z_]/.test(src[i] ?? "")) err(`"${m[0]}${src[i]}" is not a valid number`, at);
+      // `u` makes a number unsigned; `l` changes nothing here, where long and int are the same size.
+      const suffix = /^(?:[uU][lL]?|[lL][uU]?)?/.exec(src.slice(i))![0];
+      i += suffix.length;
+      if (/\w/.test(src[i] ?? "")) err(`"${src.slice(at, i + 1)}" is not a valid number`, at);
       const hexLit = /^0[xX]/.test(m[0]);
       const v = Number(m[0]);
-      if (hexLit ? v > 0xffffffff : v > 2147483647) err(`${m[0]} does not fit in an int`, at);
-      push("num", m[0], v | 0, at);
+      const u = /u/i.test(suffix) || (hexLit && v > 2147483647);
+      if (v > (u || hexLit ? 0xffffffff : 2147483647)) err(`${m[0]} does not fit in ${u ? "an unsigned int" : "an int. Add u for an unsigned number"}`, at);
+      toks.push({ kind: "num", text: src.slice(at, i), value: v | 0, line, col: at - lineStart + 1, unsigned: u });
       continue;
     }
     if (/[A-Za-z_]/.test(c)) {
       const at = i;
       while (i < src.length && /\w/.test(src[i])) i++;
       const word = src.slice(at, i);
-      if (LATER.has(word)) err(`"${word}" is not supported yet. This compiler handles int, char, void, pointers, structs and one-dimensional arrays so far.`, at);
+      if (LATER.has(word)) err(`"${word}" is not supported yet. This compiler handles integer types, void, pointers, structs and one-dimensional arrays so far.`, at);
       push(KEYWORDS.has(word) ? "kw" : "id", word, 0, at);
       continue;
     }
@@ -91,6 +96,8 @@ export function lex(src: string): Token[] {
       push("num", src.slice(at, i), v, at);
       continue;
     }
+    const three = src.slice(i, i + 3);
+    if (OPS3.includes(three)) { push("op", three, 0, i); i += 3; continue; }
     const two = src.slice(i, i + 2);
     if (OPS2.includes(two)) { push("op", two, 0, i); i += 2; continue; }
     if (OPS1.includes(c)) { push("op", c, 0, i); i++; continue; }
