@@ -25,6 +25,7 @@ export function compile(source: string): CompileResult {
     funcs: gen.funcVars.map((f) => ({
       name: f.name,
       frameAt: at(f.frameAt),
+      bodyAt: at(f.bodyAt),
       leaveAt: at(f.leaveAt),
       vars: f.vars.map((v) => ({ ...v.info, from: at(v.from), to: at(v.to) })),
     })),
