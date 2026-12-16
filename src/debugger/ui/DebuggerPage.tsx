@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { Badge, Button, Panel, Table, Tabs } from "../../ui-kit";
 import { FidelityBadge } from "../../ui-kit/FidelityBadge";
 import { shortcutFor } from "../../ui-kit/workspace/shortcuts";
+import { DEFAULT_GEOMETRY, runCache } from "../cache";
 import { compile } from "../cc";
 import { regName } from "../isa";
 import { DATA_BASE, HEAP_BASE, RODATA_BASE, STACK_TOP } from "../memmap";
@@ -9,6 +10,7 @@ import { alive, lastWrite, regionAt, select, type Selection } from "../select";
 import { DebugSession } from "../session";
 import { declare, type VarInfo } from "../vars";
 import { changes, format, hex, target } from "../view";
+import { CachePanel } from "./CachePanel";
 import { Inspect } from "./Inspect";
 import "../../ui-kit/workspace/workspace.css";
 import "./debugger.css";
@@ -45,6 +47,8 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [region, setRegion] = useState("stack");
+  const [view, setView] = useState<"memory" | "cache">("memory");
+  const [geometry, setGeometry] = useState(DEFAULT_GEOMETRY);
   const [picked, setPicked] = useState<Selection | null>(null);
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   useEffect(() => () => session.pause(), [session]);
@@ -71,6 +75,8 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
   const m = session.trace.machine, records = session.trace.records();
   const changed = changes(records, session.span);
   const frames = m.frames();
+  const cache = view === "cache" ? runCache(records, session.trace.position, geometry) : null;
+  const misses = new Map(cache?.lines.map((l) => [l.line, l.misses]));
   const lines = source.replace(/\n$/, "").split("\n");
 
   const position = session.trace.position;
@@ -110,6 +116,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
           {picker}
           <FidelityBadge fidelity="functional" />
           <Badge title="Addresses and execution belong to Siliconia's model, not your computer">Simulated</Badge>
+          <Button variant="quiet" aria-pressed={view === "cache"} onClick={() => setView(view === "cache" ? "memory" : "cache")}>Cache view</Button>
         </div>
         {!editing && (
           <div className="ws-bar-group" role="group" aria-label="Execution controls">
@@ -136,7 +143,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
                 <ol className="dbg-src">
                   {lines.map((text, i) => (
                     <li key={i} className={[i + 1 === session.line && "dbg-now", i + 1 === wrote && "dbg-wrote"].filter(Boolean).join(" ") || undefined} aria-current={i + 1 === session.line ? "step" : undefined}>
-                      <span aria-hidden="true">{i + 1 === session.line ? "▶" : i + 1 === wrote ? "✎" : ""}</span><span>{i + 1}</span><code>{text}</code>
+                      <span aria-hidden="true">{i + 1 === session.line ? "▶" : i + 1 === wrote ? "✎" : ""}</span><span>{i + 1}</span><code>{text}{!!misses.get(i + 1) && <span className="dbg-miss">✕ {misses.get(i + 1)} miss</span>}</code>
                     </li>
                   ))}
                 </ol>
@@ -150,6 +157,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
         </div>
 
         <div className="dbg-col">
+          {cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
           {picked && <Inspect session={session} selection={picked} onSelect={choose} />}
           <Panel title="Call stack">
             {[...frames.keys()].reverse().map((i) => (
@@ -184,6 +192,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
               {hidden > 0 && <p>{hidden} more words not shown.</p>}
             </Tabs>
           </Panel>
+          </>}
         </div>
 
         <div className="dbg-col">
