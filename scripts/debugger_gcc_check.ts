@@ -12,6 +12,7 @@ const PRELUDE = `#include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
 static void print_int(int x) { printf("%d", x); }
+static void print_uint(unsigned x) { printf("%u", x); }
 static void print_str(const char *s) { fputs(s, stdout); }
 `;
 
