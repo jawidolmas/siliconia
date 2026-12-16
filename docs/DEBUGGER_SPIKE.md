@@ -174,8 +174,9 @@ the reference programs avoid printing a pointer's size.
 ## First panels
 
 `#/lab/debugger` shows source, call stack and variables, memory, registers and the heap table. `session.ts` steps the
-trace by source line or instruction; `view.ts` turns machine state into panel rows. Panels never recompute execution.
+trace by source line or instruction; selecting a variable, heap block or memory word follows it (`select.ts`): its bytes,
+the line that wrote it last, a jump to that moment, and its pointers. Storage that has gone is said to be gone, and `view.ts` turns machine state into panel rows. Panels never recompute execution.
 
 ## Next
 
-1. Link the views: select a variable or heap block and follow it in memory and source.
+1. CPU and cache view: feed the data accesses of the trace into the existing cache lab (roadmap item 6).
