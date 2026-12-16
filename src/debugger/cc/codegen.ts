@@ -1,5 +1,6 @@
 import type { AsmLine } from "../asm";
-import { DATA_BASE, RODATA_BASE } from "../memmap";
+import { ARRAY_GUARD, DATA_BASE, RODATA_BASE } from "../memmap";
+import type { VarInfo } from "../vars";
 import { constEval } from "./consteval";
 import { CompileError } from "./lexer";
 import type { DeclItem, Expr, Func, Stmt, Unit } from "./parser";
@@ -20,8 +21,11 @@ export const BUILTINS: Record<string, Sig & { num: number }> = {
 const ARITH: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem", "&": "and", "|": "or", "^": "xor", "<<": "sll", ">>": "sra" };
 const CMP = new Set(["<", ">", "<=", ">=", "==", "!="]);
 
-type Sym = { kind: "local"; off: number; type: Type } | { kind: "global"; addr: number; type: Type };
+type Sym = { kind: "local"; off: number; type: Type; info: VarInfo } | { kind: "global"; addr: number; type: Type; info: VarInfo };
 interface Loop { brk: string; cont: string }
+/** A variable whose scope is known only as labels until the program is assembled. */
+export interface PendingVar { info: VarInfo; from: string; to: string }
+export interface PendingFunc { name: string; frameAt: string; leaveAt: string; vars: PendingVar[] }
 
 const fits = (off: number) => off >= -2048 && off <= 2047;
 const ld = (t: Type) => (t.k === "char" ? "lb" : "lw");
@@ -37,6 +41,11 @@ export class CodeGen {
   readonly data: number[] = [];
   /** String literals, loaded at RODATA_BASE. */
   readonly rodata: number[] = [];
+  /** Debug information, with instruction addresses still as label names. */
+  readonly globalVars: VarInfo[] = [];
+  readonly funcVars: PendingFunc[] = [];
+  private fnVars: PendingVar[] = [];
+  private open: PendingVar[][] = [];
   private out: AsmLine[] = [];
   private cur: AsmLine[] = [];
   private labelN = 0;
@@ -51,7 +60,7 @@ export class CodeGen {
   constructor(private unit: Unit) {}
 
   private err(line: number, msg: string): never { throw new CompileError(line, 1, msg); }
-  private emit(text: string, line: number) { this.cur.push({ text, line }); }
+  private emit(text: string, line: number, bound?: VarInfo) { this.cur.push(bound ? { text, line, bound } : { text, line }); }
   private label(name: string) { this.cur.push({ text: `${name}:` }); }
   private fresh(tag: string) { return `.L${++this.labelN}_${tag}`; }
   /** Run code generation and throw its output away, to learn a type without emitting anything. */
@@ -119,9 +128,14 @@ export class CodeGen {
     for (const d of this.unit.globals) {
       if (this.globals.has(d.name) || this.sigs.has(d.name) || Object.hasOwn(BUILTINS, d.name)) this.err(d.line, `"${d.name}" is already declared`);
       const type = this.resolveArray(d);
+      const guard = type.k === "array" ? ARRAY_GUARD : 0;
+      if (guard) this.reserve(this.data, guard);
       const at = this.reserve(this.data, sizeOf(type));
+      if (guard) this.reserve(this.data, guard);
       this.globalInit(d, type).forEach((b, i) => { this.data[at + i] = b; });
-      this.globals.set(d.name, { kind: "global", addr: DATA_BASE + at, type });
+      const info: VarInfo = { name: d.name, type, line: d.line, kind: "global", at: DATA_BASE + at, from: 0, to: 0 };
+      this.globalVars.push(info);
+      this.globals.set(d.name, { kind: "global", addr: DATA_BASE + at, type, info });
     }
   }
 
@@ -163,11 +177,17 @@ export class CodeGen {
   private func(f: Func) {
     this.fn = f;
     this.cur = [];
-    this.scopes = [new Map()];
+    this.scopes = [];
+    this.open = [];
+    this.fnVars = [];
+    this.openScope();
     this.loops = [];
     this.frame = 8;
-    const slots = f.params.map((p) => this.declare(p.name, p.type, f.line));
+    const slots = f.params.map((p) => this.declare(p.name, p.type, f.line, "param"));
+    // Parameters are in scope once the prologue has stored them.
+    this.fnVars.forEach((v) => this.label(v.from));
     this.stmt(f.body!);
+    this.closeScope();
     if (f.name === "main") this.emit("li a0, 0", f.endLine);
     const n = (this.frame + 15) & ~15;
     const L = (t: string, line: number) => this.out.push({ text: t, line });
@@ -175,20 +195,49 @@ export class CodeGen {
     L("addi sp, sp, -16", f.line);
     L("sw ra, 12(sp)", f.line);
     L("sw s0, 8(sp)", f.line);
+    const frameAt = `.Lframe_${f.name}`, leaveAt = `.Lleave_${f.name}`;
+    this.out.push({ text: `${frameAt}:` });
     L("addi s0, sp, 16", f.line);
     if (n - 16 > 2048) { L(`li t0, ${n - 16}`, f.line); L("sub sp, sp, t0", f.line); }
     else if (n > 16) L(`addi sp, sp, -${n - 16}`, f.line);
-    slots.forEach((s, i) => L(`${st(s.type)} a${i}, ${s.off}(s0)`, f.line));
+    slots.forEach((s, i) => this.storeInto(this.out, s.off, st(s.type), `a${i}`, f.line));
     this.out.push(...this.cur);
     this.out.push({ text: `.Lret_${f.name}:` });
-    for (const t of ["lw ra, -4(s0)", "lw t0, -8(s0)", "mv sp, s0", "mv s0, t0", "ret"]) L(t, f.endLine);
+    for (const t of ["lw ra, -4(s0)", "lw t0, -8(s0)"]) L(t, f.endLine);
+    this.out.push({ text: `${leaveAt}:` });
+    for (const t of ["mv sp, s0", "mv s0, t0", "ret"]) L(t, f.endLine);
+    this.funcVars.push({ name: f.name, frameAt, leaveAt, vars: this.fnVars });
   }
 
-  private declare(name: string, type: Type, line: number): Extract<Sym, { kind: "local" }> {
+  private openScope() {
+    this.scopes.push(new Map());
+    this.open.push([]);
+  }
+  private closeScope() {
+    this.scopes.pop();
+    const vars = this.open.pop()!;
+    if (!vars.length) return;
+    const end = this.fresh("scope");
+    this.label(end);
+    for (const v of vars) v.to = end;
+  }
+  /** Mark the point from which a declared variable is in scope and holds its initial value. */
+  private visible(sym: Extract<Sym, { kind: "local" }>) {
+    this.label(this.fnVars.find((v) => v.info === sym.info)!.from);
+  }
+
+  private declare(name: string, type: Type, line: number, kind: "param" | "local" = "local"): Extract<Sym, { kind: "local" }> {
     const scope = this.scopes[this.scopes.length - 1];
     if (scope.has(name)) this.err(line, `"${name}" is already declared in this scope`);
-    this.frame += (sizeOf(type) + 3) & ~3;
-    const sym = { kind: "local" as const, off: -this.frame, type };
+    const guard = type.k === "array" ? ARRAY_GUARD : 0;
+    this.frame += guard + ((sizeOf(type) + 3) & ~3);
+    const off = -this.frame;
+    this.frame += guard;
+    const info: VarInfo = { name, type, line, kind, at: off, from: 0, to: 0 };
+    const pending: PendingVar = { info, from: this.fresh("var"), to: "" };
+    this.fnVars.push(pending);
+    this.open[this.open.length - 1].push(pending);
+    const sym = { kind: "local" as const, off, type, info };
     scope.set(name, sym);
     return sym;
   }
@@ -203,14 +252,11 @@ export class CodeGen {
   }
 
   // ---- statements
-  private storeAt(off: number, store: string, reg: string, line: number) {
-    if (fits(off)) this.emit(`${store} ${reg}, ${off}(s0)`, line);
-    else {
-      this.emit(`li t1, ${off}`, line);
-      this.emit("add t1, s0, t1", line);
-      this.emit(`${store} ${reg}, 0(t1)`, line);
-    }
+  private storeInto(to: AsmLine[], off: number, store: string, reg: string, line: number) {
+    if (fits(off)) to.push({ text: `${store} ${reg}, ${off}(s0)`, line });
+    else to.push({ text: `li t1, ${off}`, line }, { text: "add t1, s0, t1", line }, { text: `${store} ${reg}, 0(t1)`, line });
   }
+  private storeAt(off: number, store: string, reg: string, line: number) { this.storeInto(this.cur, off, store, reg, line); }
 
   private localDecl(it: DeclItem) {
     const type = this.resolveArray(it);
@@ -221,12 +267,13 @@ export class CodeGen {
         this.convert(type, t, it.init.e, "used to initialise");
         const sym = this.declare(it.name, type, it.line);
         this.storeAt(sym.off, st(type), "a0", it.line);
-      } else this.declare(it.name, type, it.line);
+        this.visible(sym);
+      } else this.visible(this.declare(it.name, type, it.line));
       return;
     }
     const sym = this.declare(it.name, type, it.line);
     const init = it.init;
-    if (!init) return;
+    if (!init) return this.visible(sym);
     const el = type.of, sz = sizeOf(el);
     const values: (Expr | number)[] = [];
     if (init.k === "list") {
@@ -243,14 +290,15 @@ export class CodeGen {
       else { this.convert(el, this.rvalue(v), v, "used to initialise"); }
       this.storeAt(sym.off + i * sz, st(el), "a0", it.line);
     }
+    this.visible(sym);
   }
 
   private stmt(s: Stmt) {
     switch (s.k) {
       case "block":
-        this.scopes.push(new Map());
+        this.openScope();
         s.body.forEach((x) => this.stmt(x));
-        this.scopes.pop();
+        this.closeScope();
         return;
       case "decl": s.items.forEach((it) => this.localDecl(it)); return;
       case "expr": this.expr(s.e); return;
@@ -281,7 +329,7 @@ export class CodeGen {
       }
       case "for": {
         const top = this.fresh("for"), step = this.fresh("forstep"), end = this.fresh("endfor");
-        this.scopes.push(new Map());
+        this.openScope();
         if (s.init) this.stmt(s.init);
         this.label(top);
         if (s.cond) {
@@ -295,7 +343,7 @@ export class CodeGen {
         if (s.step) this.expr(s.step);
         this.emit(`j ${top}`, s.line);
         this.label(end);
-        this.scopes.pop();
+        this.closeScope();
         return;
       }
       case "return": {
@@ -322,7 +370,13 @@ export class CodeGen {
   private push(line: number) { this.emit("addi sp, sp, -4", line); this.emit("sw a0, 0(sp)", line); }
   private pop(reg: string, line: number) { this.emit(`lw ${reg}, 0(sp)`, line); this.emit("addi sp, sp, 4", line); }
   private trunc(reg: string, line: number) { this.emit(`slli ${reg}, ${reg}, 24`, line); this.emit(`srai ${reg}, ${reg}, 24`, line); }
-  private load(t: Type, line: number) { this.emit(`${ld(t)} a0, 0(a0)`, line); }
+  private load(t: Type, line: number, bound?: VarInfo) { this.emit(`${ld(t)} a0, 0(a0)`, line, bound); }
+  /** The declared array that `e` indexes directly, so its loads and stores can be checked against its exact size. */
+  private boundOf(e: Expr): VarInfo | undefined {
+    if (e.k !== "index" || e.base.k !== "var") return undefined;
+    const s = this.lookup(e.base.name, e.base.line);
+    return s.type.k === "array" ? s.info : undefined;
+  }
 
   private elemSize(t: Extract<Type, { k: "ptr" }>, line: number): number {
     if (t.to.k === "void") this.err(line, "Arithmetic on a void * is not allowed. Cast it to char * first.");
@@ -453,7 +507,7 @@ export class CodeGen {
       }
       case "deref": case "index": {
         const t = this.addr(e);
-        this.load(t, e.line);
+        this.load(t, e.line, this.boundOf(e));
         return t;
       }
       case "addr": {
@@ -489,6 +543,7 @@ export class CodeGen {
       case "assign": {
         const tt = this.scratch(() => this.addr(e.target));
         if (tt.k === "array") this.err(e.line, "Cannot assign to a whole array. Copy it element by element.");
+        const bound = this.boundOf(e.target);
         if (e.op === "=") {
           this.convert(tt, this.rvalue(e.e), e.e, "assigned to");
           const direct = this.directLocal(e.target);
@@ -497,19 +552,19 @@ export class CodeGen {
             this.push(e.line);
             this.addr(e.target);
             this.pop("t0", e.line);
-            this.emit(`${st(tt)} t0, 0(a0)`, e.line);
+            this.emit(`${st(tt)} t0, 0(a0)`, e.line, bound);
             this.emit("mv a0, t0", e.line);
           }
         } else {
           this.addr(e.target);
           this.push(e.line);
-          this.load(tt, e.line);
+          this.load(tt, e.line, bound);
           this.push(e.line);
           const rt = this.rvalue(e.e);
           this.pop("t0", e.line);
           this.convert(tt, this.binop(e.op.slice(0, -1), tt, rt, e.line), e.e, "assigned to");
           this.pop("t1", e.line);
-          this.emit(`${st(tt)} a0, 0(t1)`, e.line);
+          this.emit(`${st(tt)} a0, 0(t1)`, e.line, bound);
         }
         if (tt.k === "char") this.trunc("a0", e.line);
         return tt;
@@ -519,18 +574,19 @@ export class CodeGen {
         if (!isInteger(tt) && !isPtr(tt)) this.err(e.line, `${e.op} needs a number or a pointer, not ${typeName(tt)}`);
         const d = (e.op === "++" ? 1 : -1) * (isPtr(tt) ? this.elemSize(tt, e.line) : 1);
         const direct = this.directLocal(e.target);
+        const bound = this.boundOf(e.target);
         let where: string;
         if (direct) { this.emit(`${ld(tt)} a0, ${direct.off}(s0)`, e.line); where = `${direct.off}(s0)`; }
         else {
           this.addr(e.target);
           this.emit("mv t1, a0", e.line);
-          this.emit(`${ld(tt)} a0, 0(t1)`, e.line);
+          this.emit(`${ld(tt)} a0, 0(t1)`, e.line, bound);
           where = "0(t1)";
         }
         const dst = e.prefix ? "a0" : "t0";
         this.emit(`addi ${dst}, a0, ${d}`, e.line);
         if (tt.k === "char") this.trunc(dst, e.line);
-        this.emit(`${st(tt)} ${dst}, ${where}`, e.line);
+        this.emit(`${st(tt)} ${dst}, ${where}`, e.line, bound);
         return tt;
       }
       case "cast": {
