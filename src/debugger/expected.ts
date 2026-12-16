@@ -103,5 +103,21 @@ export const GCC_EXPECTED: Record<string, { output: string; exit: number }> = {
   "heap-reuse": {
     "output": "239400\n",
     "exit": 0
+  },
+  "struct-fields": {
+    "output": "4 20 bbox 47\n",
+    "exit": 0
+  },
+  "struct-array": {
+    "output": "abcd 4\n",
+    "exit": 0
+  },
+  "struct-list": {
+    "output": "1 4 9 16 25 \n",
+    "exit": 0
+  },
+  "struct-tree": {
+    "output": "20 30 40 50 60 70 80 \n",
+    "exit": 0
   }
 };
