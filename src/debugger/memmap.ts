@@ -21,6 +21,8 @@ export const HEAP_BASE = 0x20000;
 export const HEAP_LIMIT = 0x60000;
 /** Bytes of guard space before every heap block. Overflowing a block lands in it or in the block's rounding pad, so it is caught. */
 export const HEAP_REDZONE = 16;
+/** Bytes of guard space on each side of every stack and global array the compiler lays out. */
+export const ARRAY_GUARD = 16;
 export const STACK_LIMIT = 0x70000;
 export const STACK_TOP = 0x80000;
 
