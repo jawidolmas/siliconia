@@ -59,6 +59,7 @@ export class DebugSession {
   nextLine = () => this.move(() => this.walk(true));
   prevLine = () => this.move(() => this.walk(false));
   nextInstr = () => this.move(() => { this.trace.forward(); });
+  prevInstr = () => this.move(() => { if (this.canBack) this.trace.back(); });
   reset = () => { this.pause(); this.move(() => this.trace.seek(this.home)); this.span = [this.home, this.home]; };
 
   /** Jump to the state after `n` steps and highlight what the last of them did. */
