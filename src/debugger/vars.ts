@@ -88,16 +88,23 @@ export function boundsMessage(v: VarInfo, func: string | undefined, start: numbe
   };
 }
 
-/** The label of the byte at `offset` inside a variable: `x`, `a[2]`. */
-function labelAt(v: VarInfo, offset: number): string {
-  if (v.type.k !== "array") return v.name;
-  return `${v.name}[${Math.floor(offset / sizeOf(v.type.of))}]`;
+/** The label of the byte at `offset` inside an object: `x`, `a[2]`, `head.next`, `nodes[1].value`. */
+function labelAt(name: string, type: Type, offset: number): string {
+  if (type.k === "array") {
+    const size = sizeOf(type.of), i = Math.floor(offset / size);
+    return labelAt(`${name}[${i}]`, type.of, offset - i * size);
+  }
+  if (type.k === "struct") {
+    const f = type.fields.find((m) => offset >= m.offset && offset < m.offset + sizeOf(m.type));
+    return f ? labelAt(`${name}.${f.name}`, f.type, offset - f.offset) : `padding in ${name}`;
+  }
+  return name;
 }
 
 /** Name an address in the globals or on the stack. Null when the compiler knows nothing about it (a temporary, say). */
 export function describeAddress(info: DebugInfo, frames: readonly Frame[], addr: number): Place | null {
   for (const v of info.globals) {
-    if (addr >= v.at && addr < v.at + sizeOf(v.type)) return { label: labelAt(v, addr - v.at), kind: "global", variable: v };
+    if (addr >= v.at && addr < v.at + sizeOf(v.type)) return { label: labelAt(v.name, v.type, addr - v.at), kind: "global", variable: v };
   }
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i];
@@ -105,7 +112,7 @@ export function describeAddress(info: DebugInfo, frames: readonly Frame[], addr:
     if (addr >= f.fp - 8 && addr < f.fp - 4) return { label: `saved frame pointer of ${f.func}`, kind: "saved", func: f.func };
     for (const v of info.funcs.find((x) => x.name === f.func)?.vars ?? []) {
       const start = f.fp + v.at;
-      if (addr >= start && addr < start + sizeOf(v.type)) return { label: labelAt(v, addr - start), kind: v.kind, func: f.func, variable: v };
+      if (addr >= start && addr < start + sizeOf(v.type)) return { label: labelAt(v.name, v.type, addr - start), kind: v.kind, func: f.func, variable: v };
     }
   }
   const s = guardHit(arraySpans(info, frames), addr, 1);
