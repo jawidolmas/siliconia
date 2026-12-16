@@ -11,6 +11,9 @@ export const BUILTINS: Record<string, Sig & { num: number }> = {
   print_int: { num: 1, ret: VOID, params: [INT] },
   putchar: { num: 2, ret: INT, params: [INT] },
   print_str: { num: 3, ret: VOID, params: [ptr(CHAR)] },
+  malloc: { num: 4, ret: ptr(VOID), params: [INT] },
+  free: { num: 5, ret: VOID, params: [ptr(VOID)] },
+  calloc: { num: 6, ret: ptr(VOID), params: [INT, INT] },
   exit: { num: 93, ret: VOID, params: [INT] },
 };
 
