@@ -4,7 +4,7 @@ import { regionOf } from "./memmap";
 
 export const hex = (n: number) => "0x" + (n >>> 0).toString(16).padStart(8, "0");
 
-const read = (m: Machine, addr: number, size: number): number => {
+export const read = (m: Machine, addr: number, size: number): number => {
   let v = 0;
   for (let i = 0; i < size; i++) v += m.mem[addr + i] * 256 ** i;
   return v;
