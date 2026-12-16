@@ -1,12 +1,14 @@
 import type { Program } from "./asm";
 import type { DebugEvent, Provenance } from "./events";
 import { decode, disasm, regName } from "./isa";
+import { arraySpans, addressOf, boundsMessage, describeAddress, guardHit, type Frame, type Place, type VarInfo } from "./vars";
 import { CODE_BASE, CODE_LIMIT, DATA_BASE, DATA_LIMIT, HEAP_BASE, HEAP_LIMIT, HEAP_REDZONE, MEM_SIZE, RODATA_BASE, RODATA_LIMIT, STACK_TOP, regionOf, type Region } from "./memmap";
 
 export type FaultKind =
   | "null-deref" | "unmapped" | "stack-overflow" | "write-code" | "write-readonly" | "misaligned"
   | "exec" | "illegal" | "divide-by-zero" | "bad-ecall" | "step-limit"
-  | "use-after-free" | "heap-overflow" | "heap-underflow" | "heap-wild" | "double-free" | "invalid-free";
+  | "use-after-free" | "heap-overflow" | "heap-underflow" | "heap-wild" | "double-free" | "invalid-free"
+  | "array-overflow" | "array-underflow";
 export interface Fault { kind: FaultKind; message: string; addr?: number }
 
 export interface RegChange { reg: number; before: number; after: number }
@@ -36,6 +38,9 @@ export interface HeapDelta { index: number; before: Block | null; after: Block; 
 /** A run of bytes changed by a runtime call such as calloc, trimmed to the bytes that actually differ. */
 export interface BulkChange { addr: number; before: number[]; after: number[] }
 
+/** A frame created or given back by one instruction. */
+export interface FrameDelta { kind: "push" | "pop"; frame: Frame }
+
 /**
  * Everything one instruction did, forward and backward. `reg` and `mem` hold both the old and the new value,
  * so a record can be applied or reverted without re-running anything. Records are plain JSON.
@@ -54,6 +59,8 @@ export interface StepRecord {
   heap: HeapDelta | null;
   /** Set when the step changed a run of memory (calloc on reused memory). */
   bulk: BulkChange | null;
+  /** Set when the step created or gave back a stack frame. */
+  frame: FrameDelta | null;
   access: Access | null;
   /** Program output appended by this step. */
   out: string;
@@ -127,6 +134,8 @@ export class Machine {
   private blocks: Block[] = [];
   /** Where the next fresh block would start (before its guard space). */
   private brk = HEAP_BASE;
+  /** Live stack frames, outermost first. */
+  private stack: Frame[] = [];
 
   constructor(readonly program: Program, opts: MachineOptions = {}) {
     this.maxSteps = opts.maxSteps ?? DEFAULT_MAX_STEPS;
@@ -148,8 +157,14 @@ export class Machine {
     return regionOf(addr, this.codeEnd, this.rodataEnd);
   }
 
-  private checkAccess(addr: number, size: number, write: boolean): Fault | null {
+  private checkAccess(addr: number, size: number, write: boolean, bound: VarInfo | null = null): Fault | null {
     const verb = write ? "store" : "load";
+    // Indexing a declared array is checked against that array, however far the index strays.
+    if (bound) {
+      const top = bound.kind === "global" ? undefined : this.stack[this.stack.length - 1];
+      const out = boundsMessage(bound, top?.func, addressOf(bound, top?.fp ?? 0), addr, size, write);
+      if (out) return { ...out, addr };
+    }
     if (addr % size !== 0) return { kind: "misaligned", message: `Misaligned ${size}-byte ${verb} at ${hex(addr)}: the address must be a multiple of ${size}`, addr };
     switch (this.regionAt(addr)) {
       case "null": return { kind: "null-deref", message: `Null pointer dereference: ${hex(addr)} is in the first 4 KiB, which is never mapped`, addr };
@@ -158,8 +173,36 @@ export class Machine {
       case "code": return write ? { kind: "write-code", message: `Write to the code region at ${hex(addr)}: code is read-only`, addr } : null;
       case "heap": return this.heapFault(addr, size, write);
       case "rodata": return write ? { kind: "write-readonly", message: `Write to read-only memory at ${hex(addr)}: string literals cannot be changed. Copy it into a char array first.`, addr } : null;
+      case "data": case "stack": return this.guardFault(addr, size, write);
       default: return null;
     }
+  }
+
+  /** An access through a pointer that strays into the guard space beside an array. */
+  private guardFault(addr: number, size: number, write: boolean): Fault | null {
+    const info = this.program.debug;
+    if (!info) return null;
+    const s = guardHit(arraySpans(info, this.stack), addr, size);
+    if (!s) return null;
+    const out = boundsMessage(s.v, s.func, s.start, addr, size, write);
+    return out ? { ...out, addr } : null;
+  }
+
+  // ---- frames and variables
+  /** Live stack frames, outermost first. Empty before main starts and for programs without debug information. */
+  frames(): readonly Frame[] { return this.stack; }
+  /** What an address is in the program's own terms: a variable, an array element or a saved register. */
+  describe(addr: number): Place | null {
+    return this.program.debug ? describeAddress(this.program.debug, this.stack, addr) : null;
+  }
+  /** The parameters and locals in scope in frame `i`, with where each one is. */
+  variables(i: number): { info: VarInfo; addr: number }[] {
+    const f = this.stack[i];
+    const fn = this.program.debug?.funcs.find((x) => x.name === f?.func);
+    if (!f || !fn) return [];
+    // An outer frame is stopped at its call, not at the current instruction.
+    const at = i === this.stack.length - 1 ? this.pc : this.stack[i + 1].callPc;
+    return fn.vars.filter((v) => at >= v.from && at < v.to).map((v) => ({ info: v, addr: f.fp + v.at }));
   }
 
   // ---- the simulated heap
@@ -245,7 +288,7 @@ export class Machine {
     const n = this.steps, cycle = n + 1, pc = this.pc;
     const inCode = pc % 4 === 0 && pc >= CODE_BASE && pc < this.codeEnd;
     const line = inCode ? (this.program.srcLines[(pc - CODE_BASE) >> 2] ?? null) : null;
-    const rec: StepRecord = { n, pc, nextPc: pc, word: 0, text: "", line, reg: null, mem: null, heap: null, bulk: null, access: null, out: "", end: null, exitCode: null, fault: null, events: [] };
+    const rec: StepRecord = { n, pc, nextPc: pc, word: 0, text: "", line, reg: null, mem: null, heap: null, bulk: null, frame: null, access: null, out: "", end: null, exitCode: null, fault: null, events: [] };
     const ev = (component: string, kind: string, detail: string, extra: { before?: unknown; after?: unknown } = {}, provenance: Provenance = "core") => {
       rec.events.push({ cycle, component, kind, detail, ...extra, provenance, pc, line });
     };
@@ -288,7 +331,7 @@ export class Machine {
       case "LOAD": {
         const size = d.name === "lw" ? 4 : d.name === "lh" || d.name === "lhu" ? 2 : 1;
         const addr = (a + d.imm) >>> 0;
-        const f = this.checkAccess(addr, size, false);
+        const f = this.checkAccess(addr, size, false, this.program.bounds?.[(pc - CODE_BASE) >> 2]);
         if (f) return fail(f.kind, f.message, addr);
         const v = d.name === "lb" ? this.view.getInt8(addr) : d.name === "lbu" ? this.view.getUint8(addr)
           : d.name === "lh" ? this.view.getInt16(addr, true) : d.name === "lhu" ? this.view.getUint16(addr, true) : this.view.getInt32(addr, true);
@@ -300,7 +343,7 @@ export class Machine {
       case "STORE": {
         const size = d.name === "sw" ? 4 : d.name === "sh" ? 2 : 1;
         const addr = (a + d.imm) >>> 0;
-        const f = this.checkAccess(addr, size, true);
+        const f = this.checkAccess(addr, size, true, this.program.bounds?.[(pc - CODE_BASE) >> 2]);
         if (f) return fail(f.kind, f.message, addr);
         const after = size === 4 ? b >>> 0 : b & (size === 2 ? 0xffff : 0xff);
         const before = this.peek(addr, size);
@@ -408,6 +451,11 @@ export class Machine {
       }
     }
 
+    for (const fn of this.program.debug?.funcs ?? []) {
+      if (pc === fn.frameAt) rec.frame = { kind: "push", frame: { func: fn.name, fp: rec.reg!.after >>> 0, callPc: (regs[1] - 4) >>> 0 } };
+      else if (pc === fn.leaveAt) rec.frame = { kind: "pop", frame: this.stack[this.stack.length - 1] };
+    }
+
     if (!rec.end && n + 1 >= this.maxSteps) {
       rec.end = "fault";
       rec.fault = { kind: "step-limit", message: `Trace cap reached after ${this.maxSteps} instructions. The program may loop forever, or it may need a larger cap.` };
@@ -427,6 +475,10 @@ export class Machine {
       if (h.index === this.blocks.length) this.blocks.push({ ...h.after });
       else this.blocks[h.index] = { ...h.after };
       this.brk = h.brkAfter;
+    }
+    if (rec.frame) {
+      if (rec.frame.kind === "push") this.stack.push(rec.frame.frame);
+      else this.stack.pop();
     }
     this.pc = rec.nextPc;
     this.out += rec.out;
@@ -450,6 +502,10 @@ export class Machine {
       else this.blocks[h.index] = { ...h.before };
       this.brk = h.brkBefore;
     }
+    if (rec.frame) {
+      if (rec.frame.kind === "push") this.stack.pop();
+      else this.stack.push(rec.frame.frame);
+    }
     this.pc = rec.pc;
     this.out = this.out.slice(0, this.out.length - rec.out.length);
     this.steps = rec.n;
@@ -464,6 +520,6 @@ export class Machine {
   fingerprint(): string {
     let h = 0x811c9dc5;
     for (let i = 0; i < this.mem.length; i++) h = Math.imul(h ^ this.mem[i], 0x01000193);
-    return [this.pc, this.steps, this.halted ? 1 : 0, this.exitCode, this.out, this.regs.join(","), (h >>> 0).toString(16), this.brk, JSON.stringify(this.blocks)].join("|");
+    return [this.pc, this.steps, this.halted ? 1 : 0, this.exitCode, this.out, this.regs.join(","), (h >>> 0).toString(16), this.brk, JSON.stringify(this.blocks), JSON.stringify(this.stack)].join("|");
   }
 }
