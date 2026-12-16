@@ -4,7 +4,7 @@ import type { VarInfo } from "../vars";
 import { constEval } from "./consteval";
 import { CompileError } from "./lexer";
 import type { DeclItem, Expr, Func, Init, Stmt, Unit } from "./parser";
-import { CHAR, INT, VOID, array, incomplete, isInteger, isPtr, ptr, same, sizeOf, typeName, type StructType, type Type } from "./types";
+import { CHAR, INT, UINT, VOID, array, incomplete, isInteger, isPtr, ptr, same, sizeOf, staysUnsigned, typeName, type StructType, type Type } from "./types";
 
 interface Sig { ret: Type; params: Type[] }
 /** Built-in functions and the environment call each one makes. */
@@ -14,6 +14,8 @@ export const BUILTINS: Record<string, Sig & { num: number }> = {
   print_str: { num: 3, ret: VOID, params: [ptr(CHAR)] },
   malloc: { num: 4, ret: ptr(VOID), params: [INT] },
   free: { num: 5, ret: VOID, params: [ptr(VOID)] },
+  print_uint: { num: 7, ret: VOID, params: [UINT] },
+  realloc: { num: 8, ret: ptr(VOID), params: [ptr(VOID), INT] },
   calloc: { num: 6, ret: ptr(VOID), params: [INT, INT] },
   exit: { num: 93, ret: VOID, params: [INT] },
 };
@@ -31,8 +33,10 @@ export interface PendingVar { info: VarInfo; from: string; to: string }
 export interface PendingFunc { name: string; frameAt: string; leaveAt: string; vars: PendingVar[] }
 
 const fits = (off: number) => off >= -2048 && off <= 2047;
-const ld = (t: Type) => (t.k === "char" ? "lb" : "lw");
-const st = (t: Type) => (t.k === "char" ? "sb" : "sw");
+const ld = (t: Type) => (t.k === "char" ? (t.unsigned ? "lbu" : "lb") : t.k === "short" ? (t.unsigned ? "lhu" : "lh") : "lw");
+const st = (t: Type) => (t.k === "char" ? "sb" : t.k === "short" ? "sh" : "sw");
+/** `char` and `short` are narrower than a register, so a value stored in one must be cut to size. */
+const narrow = (t: Type) => t.k === "char" || t.k === "short";
 
 /**
  * Straightforward, unoptimised code, in the style of `gcc -O0`: every variable lives in memory, every expression
@@ -319,11 +323,11 @@ export class CodeGen {
   }
   /** Copy a whole struct from the address in t0 to the address in a0. */
   private copy(t: StructType, line: number, bound?: VarInfo) {
-    const unit = t.align === 1 ? 1 : 4;
+    const unit = t.align;
     if (t.size > 2048) this.err(line, `${typeName(t)} is too large to copy whole (${t.size} bytes, the limit is 2048). Copy its members.`);
     for (let off = 0; off < t.size; off += unit) {
-      this.emit(`${unit === 1 ? "lb" : "lw"} t1, ${off}(t0)`, line);
-      this.emit(`${unit === 1 ? "sb" : "sw"} t1, ${off}(a0)`, line, bound);
+      this.emit(`${unit === 1 ? "lb" : unit === 2 ? "lh" : "lw"} t1, ${off}(t0)`, line);
+      this.emit(`${unit === 1 ? "sb" : unit === 2 ? "sh" : "sw"} t1, ${off}(a0)`, line, bound);
     }
   }
 
@@ -386,7 +390,7 @@ export class CodeGen {
         if (!s.e && ret.k !== "void") this.err(s.line, `"${this.fn.name}" returns ${typeName(ret)}, so "return" needs a value`);
         if (s.e) {
           this.convert(ret, this.rvalue(s.e), s.e, "returned as");
-          if (ret.k === "char") this.trunc("a0", s.line);
+          if (narrow(ret)) this.trunc("a0", ret, s.line);
         }
         this.emit(`j .Lret_${this.fn.name}`, s.line);
         return;
@@ -403,7 +407,14 @@ export class CodeGen {
   // ---- expressions
   private push(line: number) { this.emit("addi sp, sp, -4", line); this.emit("sw a0, 0(sp)", line); }
   private pop(reg: string, line: number) { this.emit(`lw ${reg}, 0(sp)`, line); this.emit("addi sp, sp, 4", line); }
-  private trunc(reg: string, line: number) { this.emit(`slli ${reg}, ${reg}, 24`, line); this.emit(`srai ${reg}, ${reg}, 24`, line); }
+  /** Cut a register to a `char` or `short`, then sign or zero extend it back to 32 bits. */
+  private trunc(reg: string, t: Type, line: number) {
+    const u = isInteger(t) && t.unsigned;
+    if (t.k === "char" && u) return this.emit(`andi ${reg}, ${reg}, 255`, line);
+    const by = t.k === "char" ? 24 : 16;
+    this.emit(`slli ${reg}, ${reg}, ${by}`, line);
+    this.emit(`${u ? "srli" : "srai"} ${reg}, ${reg}, ${by}`, line);
+  }
   private load(t: Type, line: number, bound?: VarInfo) { this.emit(`${ld(t)} a0, 0(a0)`, line, bound); }
   /** The declared array that `e` indexes directly, so its loads and stores can be checked against its exact size. */
   private boundOf(e: Expr): VarInfo | undefined {
@@ -512,6 +523,7 @@ export class CodeGen {
 
   /** Emit `a0 = x op y` where x and y are registers. */
   private arith(op: string, x: string, y: string, line: number, unsigned = false) {
+    if (unsigned && (op === "/" || op === "%" || op === ">>")) return this.emit(`${op === "/" ? "divu" : op === "%" ? "remu" : "srl"} a0, ${x}, ${y}`, line);
     if (Object.hasOwn(ARITH, op)) return this.emit(`${ARITH[op]} a0, ${x}, ${y}`, line);
     const lt = unsigned ? "sltu" : "slt";
     switch (op) {
@@ -543,17 +555,19 @@ export class CodeGen {
       if (isPtr(lt)) { this.scale("a0", lt, line); this.arith("-", "t0", "a0", line); return lt; }
       if (isPtr(rt)) this.err(line, "A pointer cannot be subtracted from an integer");
     } else if (CMP.has(op)) {
-      this.arith(op, "t0", "a0", line, isPtr(lt) || isPtr(rt));
+      this.arith(op, "t0", "a0", line, isPtr(lt) || isPtr(rt) || staysUnsigned(lt) || staysUnsigned(rt));
       return INT;
     } else if (isPtr(lt) || isPtr(rt)) this.err(line, `The operator ${op} cannot be used on a pointer`);
-    this.arith(op, "t0", "a0", line);
-    return INT;
+    // A shift takes its type from the left side only; every other operator is unsigned if either side is.
+    const unsigned = staysUnsigned(lt) || (op !== "<<" && op !== ">>" && staysUnsigned(rt));
+    this.arith(op, "t0", "a0", line, unsigned);
+    return unsigned ? UINT : INT;
   }
 
   /** Evaluate an expression. The result is left in a0 and its type is returned. */
   private expr(e: Expr): Type {
     switch (e.k) {
-      case "num": this.emit(`li a0, ${e.v}`, e.line); return INT;
+      case "num": this.emit(`li a0, ${e.v}`, e.line); return e.unsigned ? UINT : INT;
       case "str": this.emit(`li a0, ${this.intern(e.s)}`, e.line); return ptr(CHAR);
       case "var": {
         const s = this.lookup(e.name, e.line);
@@ -579,7 +593,7 @@ export class CodeGen {
         const t = this.rvalue(e.e);
         if (e.op !== "!" && isPtr(t)) this.err(e.line, `The operator ${e.op} cannot be used on a pointer`);
         this.emit(e.op === "-" ? "neg a0, a0" : e.op === "!" ? "seqz a0, a0" : "not a0, a0", e.line);
-        return INT;
+        return e.op !== "!" && staysUnsigned(t) ? UINT : INT;
       }
       case "bin": {
         const lt = this.rvalue(e.l);
@@ -635,7 +649,7 @@ export class CodeGen {
           this.pop("t1", e.line);
           this.emit(`${st(tt)} a0, 0(t1)`, e.line, bound);
         }
-        if (tt.k === "char") this.trunc("a0", e.line);
+        if (narrow(tt)) this.trunc("a0", tt, e.line);
         return tt;
       }
       case "incdec": {
@@ -654,24 +668,24 @@ export class CodeGen {
         }
         const dst = e.prefix ? "a0" : "t0";
         this.emit(`addi ${dst}, a0, ${d}`, e.line);
-        if (tt.k === "char") this.trunc(dst, e.line);
+        if (narrow(tt)) this.trunc(dst, tt, e.line);
         this.emit(`${st(tt)} ${dst}, ${where}`, e.line, bound);
         return tt;
       }
       case "cast": {
         if (e.to.k === "struct") this.err(e.line, `A value cannot be cast to ${typeName(e.to)}. Cast a pointer instead.`);
         this.rvalue(e.e);
-        if (e.to.k === "char") this.trunc("a0", e.line);
+        if (narrow(e.to)) this.trunc("a0", e.to, e.line);
         return e.to;
       }
-      case "sizeofT": this.emit(`li a0, ${sizeOf(e.t)}`, e.line); return INT;
+      case "sizeofT": this.emit(`li a0, ${sizeOf(e.t)}`, e.line); return UINT;
       case "sizeofE": {
         const inner = e.e;
         const t = inner.k === "str" ? array(CHAR, inner.s.length + 1)
           : this.scratch(() => (LVALUE_KINDS.has(inner.k) ? this.addr(inner) : this.expr(inner)));
         if (incomplete(t)) this.err(e.line, `The size of ${typeName(t)} is not known: it is not defined yet`);
         this.emit(`li a0, ${sizeOf(t)}`, e.line);
-        return INT;
+        return UINT;
       }
       case "call": {
         const b = Object.hasOwn(BUILTINS, e.name) ? BUILTINS[e.name] : null;
