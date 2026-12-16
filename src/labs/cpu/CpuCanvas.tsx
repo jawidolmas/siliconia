@@ -2,7 +2,7 @@ import type { CpuState } from "./engine";
 import { hex } from "./engine";
 
 /** Draws the datapath from engine state only. Active wires are solid and thick; idle wires are dashed. The program listing is in the dock and assembly errors are in the setup. */
-export function CpuCanvas({ state }: { state: CpuState }) {
+export function CpuCanvas({ state, direct = false }: { state: CpuState; direct?: boolean }) {
   const t = state.last;
   const c = t?.ctrl;
   const on = {
@@ -12,7 +12,7 @@ export function CpuCanvas({ state }: { state: CpuState }) {
     rs2Path: !!t?.usesRs2 && !c?.aluSrc,
     mem: !!c && (c.memRead || c.memWrite),
     memToWb: !!c?.memToReg && c.regWrite,
-    aluToWb: !!c && c.regWrite && !c.memToReg,
+    aluToWb: !!c && c.regWrite && !c.memToReg && !direct,
     writeBack: !!c?.regWrite,
   };
   const w = (a: boolean) => (a ? "wire wire-on" : "wire");
