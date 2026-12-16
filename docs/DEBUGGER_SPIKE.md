@@ -181,6 +181,10 @@ the line that wrote it last, a jump to that moment, and its pointers. Storage th
 charges each miss to its C line. Not included: instruction fetches and copies made inside calloc, realloc and printing.
 At most 4000 accesses. Code is compiled without optimisation, so stack traffic is high; it can be switched off.
 
+**CPU view.** `cpu.ts` turns one step record into the CPU lab's datapath input. A test checks it against the machine on
+the reference programs. Jumps, `lui`, `auipc` and `ecall` have no complete path in the drawing, and the panel says so.
+A faulting instruction is not drawn. It shows values, not timing.
+
 ## Next
 
-1. CPU view: show the instruction just run on the datapath (rest of roadmap item 6).
+1. Operation counters: instructions, loads, stores, calls, recursion depth and peak memory (roadmap item 8).
