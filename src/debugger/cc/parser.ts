@@ -1,9 +1,9 @@
 import { constEval } from "./consteval";
 import { CompileError, lex, type Token } from "./lexer";
-import { CHAR, INT, VOID, array, defineStruct, incomplete, ptr, struct, typeName, type StructType, type Type } from "./types";
+import { CHAR, INT, SHORT, UCHAR, UINT, USHORT, VOID, array, defineStruct, incomplete, ptr, struct, typeName, type StructType, type Type } from "./types";
 
 export type Expr =
-  | { k: "num"; v: number; line: number }
+  | { k: "num"; v: number; line: number; unsigned?: boolean }
   | { k: "str"; s: string; line: number }
   | { k: "var"; name: string; line: number }
   | { k: "call"; name: string; args: Expr[]; line: number }
@@ -40,7 +40,8 @@ export interface Func { name: string; ret: Type; params: Param[]; body: Extract<
 export interface Unit { funcs: Func[]; globals: DeclItem[] }
 
 const LEVELS: string[][] = [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", ">", "<=", ">="], ["<<", ">>"], ["+", "-"], ["*", "/", "%"]];
-const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="]);
+const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="]);
+const TYPE_WORDS = ["int", "char", "void", "short", "long", "signed", "unsigned", "const"];
 const LVALUES = new Set(["var", "deref", "index", "member"]);
 
 class Parser {
@@ -61,17 +62,37 @@ class Parser {
     if (this.peek().kind !== "id") this.fail(`Expected a name ${why}, found "${this.peek().text}"`);
     return this.next();
   }
-  private typeStart = (o = 0) => this.is("int", o) || this.is("char", o) || this.is("void", o) || this.is("const", o) || this.is("struct", o);
+  private typeStart = (o = 0) => this.is("struct", o) || TYPE_WORDS.some((w) => this.is(w, o));
 
   // ---- types and declarators
   private baseType(define = false): Type {
     while (this.accept("const")) { /* const is accepted and ignored */ }
-    const t = this.next();
-    const base = t.text === "struct" ? this.structType(define)
-      : t.text === "int" ? INT : t.text === "char" ? CHAR : t.text === "void" ? VOID
-      : this.fail(`Expected a type (int, char, void or struct), found "${t.text}"`, t);
-    while (this.accept("const")) { /* ignored */ }
-    return base;
+    if (this.accept("struct")) {
+      const s = this.structType(define);
+      while (this.accept("const")) { /* ignored */ }
+      return s;
+    }
+    const first = this.peek();
+    const words: string[] = [];
+    while (TYPE_WORDS.some((w) => this.is(w))) {
+      const w = this.next().text;
+      if (w !== "const") words.push(w);
+    }
+    return this.integerType(words, first);
+  }
+  /** Turn words such as `unsigned short int`, in any order, into a type. */
+  private integerType(words: string[], at: Token): Type {
+    if (!words.length) this.fail(`Expected a type (int, char, void or struct), found "${at.text}"`, at);
+    const count = (w: string) => words.filter((x) => x === w).length;
+    const bad = () => this.fail(`"${words.join(" ")}" is not a type`, at);
+    if (count("long") > 1) this.fail("64-bit integers (long long) are not supported: the simulated machine is 32-bit", at);
+    if (["int", "char", "void", "short", "signed", "unsigned"].some((w) => count(w) > 1)) bad();
+    const u = count("unsigned") > 0;
+    if (u && count("signed")) bad();
+    if (count("void")) return words.length === 1 ? VOID : bad();
+    if (count("char")) return count("int") || count("short") || count("long") ? bad() : u ? UCHAR : CHAR;
+    if (count("short")) return count("long") ? bad() : u ? USHORT : SHORT;
+    return u ? UINT : INT;
   }
   /** After the word `struct`: its name, and its definition where one is allowed. */
   private structType(define: boolean): StructType {
@@ -292,7 +313,7 @@ class Parser {
     const t = this.peek();
     if (this.accept("-")) {
       const e = this.unary();
-      return e.k === "num" ? { k: "num", v: -e.v | 0, line: t.line } : { k: "unary", op: "-", e, line: t.line };
+      return e.k === "num" ? { k: "num", v: -e.v | 0, unsigned: e.unsigned, line: t.line } : { k: "unary", op: "-", e, line: t.line };
     }
     if (this.accept("+")) return this.unary();
     if (this.accept("!")) return { k: "unary", op: "!", e: this.unary(), line: t.line };
@@ -345,7 +366,7 @@ class Parser {
 
   private primary(): Expr {
     const t = this.next();
-    if (t.kind === "num") return { k: "num", v: t.value, line: t.line };
+    if (t.kind === "num") return { k: "num", v: t.value, unsigned: t.unsigned, line: t.line };
     if (t.kind === "str") {
       let s = t.str ?? "";
       while (this.peek().kind === "str") s += this.next().str ?? "";
