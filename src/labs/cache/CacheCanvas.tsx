@@ -5,10 +5,10 @@ const WAY_W = 96, ROW_H = 38, LABEL_W = 56, COL_GAP = 20, PER_ROW = 8, PER_COL =
 
 /** Draws the address split, the sets and the ways from engine state only.
  *  Many sets wrap into columns and many ways wrap into rows, so every geometry fits. */
-export function CacheCanvas({ state }: { state: CacheState }) {
+export function CacheCanvas({ state, addrBits = ADDR_BITS }: { state: CacheState; addrBits?: number }) {
   const c = state.cfg;
   const t = state.last;
-  const bits = (t?.access.addr ?? 0).toString(2).padStart(ADDR_BITS, "0");
+  const bits = (t?.access.addr ?? 0).toString(2).padStart(addrBits, "0");
   const perRow = Math.min(c.ways, PER_ROW) || 1;
   const setW = LABEL_W + perRow * WAY_W;
   const setH = Math.ceil(c.ways / perRow) * ROW_H || ROW_H;
