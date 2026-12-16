@@ -30,7 +30,7 @@ const LVALUE_KINDS = new Set(["var", "deref", "index", "member"]);
 interface Loop { brk: string; cont: string }
 /** A variable whose scope is known only as labels until the program is assembled. */
 export interface PendingVar { info: VarInfo; from: string; to: string }
-export interface PendingFunc { name: string; frameAt: string; leaveAt: string; vars: PendingVar[] }
+export interface PendingFunc { name: string; frameAt: string; bodyAt: string; leaveAt: string; vars: PendingVar[] }
 
 const fits = (off: number) => off >= -2048 && off <= 2047;
 const ld = (t: Type) => (t.k === "char" ? (t.unsigned ? "lbu" : "lb") : t.k === "short" ? (t.unsigned ? "lhu" : "lh") : "lw");
@@ -224,12 +224,14 @@ export class CodeGen {
     if (n - 16 > 2048) { L(`li t0, ${n - 16}`, f.line); L("sub sp, sp, t0", f.line); }
     else if (n > 16) L(`addi sp, sp, -${n - 16}`, f.line);
     slots.forEach((s, i) => this.storeInto(this.out, s.off, st(s.type), `a${i}`, f.line));
+    const bodyAt = `.Lbody_${f.name}`;
+    this.out.push({ text: `${bodyAt}:` });
     this.out.push(...this.cur);
     this.out.push({ text: `.Lret_${f.name}:` });
     for (const t of ["lw ra, -4(s0)", "lw t0, -8(s0)"]) L(t, f.endLine);
     this.out.push({ text: `${leaveAt}:` });
     for (const t of ["mv sp, s0", "mv s0, t0", "ret"]) L(t, f.endLine);
-    this.funcVars.push({ name: f.name, frameAt, leaveAt, vars: this.fnVars });
+    this.funcVars.push({ name: f.name, frameAt, bodyAt, leaveAt, vars: this.fnVars });
   }
 
   private openScope() {
