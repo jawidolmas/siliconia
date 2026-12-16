@@ -770,4 +770,102 @@ int main() {
 }
 `,
   },
+  {
+    id: "int-unsigned",
+    title: "Unsigned wrap-around, division, shifts and comparisons",
+    source: `unsigned hash(char *s) {
+  unsigned h = 2166136261u;
+  while (*s) {
+    h ^= (unsigned char)*s++;
+    h *= 16777619u;
+  }
+  return h;
+}
+int main() {
+  unsigned a = 0;
+  a--;
+  print_uint(a);
+  putchar(32);
+  print_uint(a / 3);
+  putchar(32);
+  print_uint(a % 10);
+  putchar(32);
+  a >>= 28;
+  print_uint(a);
+  putchar(32);
+  int neg = -8;
+  print_int((neg >> 1) + (-1 < 1u) + (sizeof(int) > -1));
+  putchar(32);
+  print_uint(hash("siliconia"));
+  putchar(32);
+  print_uint(0xffffffff >> 4);
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "int-narrow",
+    title: "char and short, signed and unsigned: truncation and promotion",
+    source: `struct Pixel { unsigned char r; unsigned char g; unsigned char b; short depth; };
+unsigned short g[3] = {65535, 1, 2};
+short sum(short a, unsigned char b) { return a + b; }
+int main() {
+  unsigned char c = 250;
+  c += 10;
+  short s = 32767;
+  s++;
+  unsigned short u = 0;
+  --u;
+  print_int(c);
+  putchar(32);
+  print_int(s);
+  putchar(32);
+  print_int(u);
+  putchar(32);
+  print_int(sum(30000, 300) + sum(32760, 10));
+  putchar(32);
+  struct Pixel p = {255, 128, 0, -5};
+  struct Pixel q = p;
+  print_int(q.r + q.g + q.b + q.depth + g[0] + g[1]);
+  putchar(32);
+  signed char t = (signed char)200;
+  long big = 100000L;
+  print_int(t);
+  putchar(32);
+  print_int(big * 3);
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "heap-realloc",
+    title: "A growing array with realloc",
+    source: `int main() {
+  int *a = NULL;
+  int cap = 0;
+  int n = 0;
+  for (int i = 0; i < 20; i++) {
+    if (n == cap) {
+      if (cap) cap *= 2;
+      else cap = 2;
+      a = realloc(a, cap * sizeof(int));
+    }
+    a[n++] = i * i;
+  }
+  int sum = 0;
+  for (int i = 0; i < n; i++) sum += a[i];
+  print_int(sum);
+  putchar(32);
+  print_int(cap);
+  putchar(32);
+  a = realloc(a, 3 * sizeof(int));
+  print_int(a[0] + a[1] + a[2]);
+  putchar(10);
+  free(a);
+  return 0;
+}
+`,
+  },
 ];
