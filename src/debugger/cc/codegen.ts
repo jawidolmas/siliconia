@@ -3,8 +3,8 @@ import { ARRAY_GUARD, DATA_BASE, RODATA_BASE } from "../memmap";
 import type { VarInfo } from "../vars";
 import { constEval } from "./consteval";
 import { CompileError } from "./lexer";
-import type { DeclItem, Expr, Func, Stmt, Unit } from "./parser";
-import { CHAR, INT, VOID, array, isInteger, isPtr, ptr, same, sizeOf, typeName, type Type } from "./types";
+import type { DeclItem, Expr, Func, Init, Stmt, Unit } from "./parser";
+import { CHAR, INT, VOID, array, incomplete, isInteger, isPtr, ptr, same, sizeOf, typeName, type StructType, type Type } from "./types";
 
 interface Sig { ret: Type; params: Type[] }
 /** Built-in functions and the environment call each one makes. */
@@ -22,6 +22,9 @@ const ARITH: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/":
 const CMP = new Set(["<", ">", "<=", ">=", "==", "!="]);
 
 type Sym = { kind: "local"; off: number; type: Type; info: VarInfo } | { kind: "global"; addr: number; type: Type; info: VarInfo };
+/** One scalar inside a variable and what it starts as. */
+interface Leaf { off: number; type: Type; value: Expr | number }
+const LVALUE_KINDS = new Set(["var", "deref", "index", "member"]);
 interface Loop { brk: string; cont: string }
 /** A variable whose scope is known only as labels until the program is assembled. */
 export interface PendingVar { info: VarInfo; from: string; to: string }
@@ -85,6 +88,8 @@ export class CodeGen {
   private register(f: Func) {
     if (Object.hasOwn(BUILTINS, f.name)) this.err(f.line, `"${f.name}" is a built-in function and cannot be redefined`);
     const params = f.params.map((p) => p.type);
+    if (f.ret.k === "struct") this.err(f.line, `Returning a struct by value is not supported yet. Return a pointer: struct ${f.ret.tag} *`);
+    for (const p of params) if (p.k === "struct") this.err(f.line, `Passing a struct by value is not supported yet. Pass a pointer: struct ${p.tag} *`);
     const have = this.sigs.get(f.name);
     if (!have) { this.sigs.set(f.name, { ret: f.ret, params, defined: !!f.body, line: f.line }); return; }
     if (!same(have.ret, f.ret) || have.params.length !== params.length || params.some((p, i) => !same(p, have.params[i]))) {
@@ -150,25 +155,39 @@ export class CodeGen {
     return v;
   }
 
+  /**
+   * Flatten an initialiser into the scalars of the type, in address order. Everything the initialiser leaves out is
+   * zero, as in C. `init` is null for those parts.
+   */
+  private leaves(type: Type, init: Init | null, d: DeclItem, off = 0, out: Leaf[] = []): Leaf[] {
+    if (type.k === "array") {
+      const el = type.of, sz = sizeOf(el);
+      if (init && init.k === "expr") {
+        const e = init.e;
+        if (el.k !== "char" || e.k !== "str") this.err(d.line, `The array "${d.name}" needs an initialiser list like {1, 2, 3}`);
+        if (e.s.length > type.n) this.err(d.line, `The string is too long for "${d.name}", which holds ${type.n} characters`);
+        for (let i = 0; i < type.n; i++) out.push({ off: off + i, type: el, value: i < e.s.length ? e.s.charCodeAt(i) & 0xff : 0 });
+        return out;
+      }
+      if (init && init.items.length > type.n) this.err(d.line, `Too many initialisers: the array "${d.name}" holds ${type.n}`);
+      for (let i = 0; i < type.n; i++) this.leaves(el, init?.items[i] ?? null, d, off + i * sz, out);
+    } else if (type.k === "struct") {
+      if (init && init.k === "expr") this.err(init.e.line, `A ${typeName(type)} here needs its own braces, like {1, 2}`);
+      if (init && init.items.length > type.fields.length) this.err(d.line, `Too many initialisers: ${typeName(type)} has ${type.fields.length} members`);
+      type.fields.forEach((f, i) => this.leaves(f.type, init?.items[i] ?? null, d, off + f.offset, out));
+    } else {
+      if (init && init.k === "list") this.err(d.line, `"${d.name}" is not an array, so it cannot take a list in braces`);
+      out.push({ off, type, value: init ? init.e : 0 });
+    }
+    return out;
+  }
+
   private globalInit(d: DeclItem, type: Type): number[] {
     const bytes: number[] = new Array(sizeOf(type)).fill(0);
     if (!d.init) return bytes;
-    const put = (off: number, t: Type, e: Expr) => {
-      const v = this.constValue(e, t);
-      for (let i = 0; i < sizeOf(t); i++) bytes[off + i] = (v >> (8 * i)) & 0xff;
-    };
-    if (type.k === "array") {
-      const el = type.of;
-      if (d.init.k === "list") {
-        if (d.init.items.length > type.n) this.err(d.line, `Too many initialisers: the array "${d.name}" holds ${type.n}`);
-        d.init.items.forEach((e, i) => put(i * sizeOf(el), el, e));
-      } else if (el.k === "char" && d.init.e.k === "str") {
-        if (d.init.e.s.length > type.n) this.err(d.line, `The string is too long for "${d.name}", which holds ${type.n} characters`);
-        for (let i = 0; i < d.init.e.s.length; i++) bytes[i] = d.init.e.s.charCodeAt(i) & 0xff;
-      } else this.err(d.line, `The array "${d.name}" needs an initialiser list like {1, 2, 3}`);
-    } else {
-      if (d.init.k === "list") this.err(d.line, `"${d.name}" is not an array, so it cannot take a list in braces`);
-      put(0, type, d.init.e);
+    for (const leaf of this.leaves(type, d.init, d)) {
+      const v = typeof leaf.value === "number" ? leaf.value : this.constValue(leaf.value, leaf.type);
+      for (let i = 0; i < sizeOf(leaf.type); i++) bytes[leaf.off + i] = (v >> (8 * i)) & 0xff;
     }
     return bytes;
   }
@@ -260,11 +279,21 @@ export class CodeGen {
 
   private localDecl(it: DeclItem) {
     const type = this.resolveArray(it);
-    if (type.k !== "array") {
-      if (it.init) {
-        if (it.init.k === "list") this.err(it.line, `"${it.name}" is not an array, so it cannot take a list in braces`);
-        const t = this.rvalue(it.init.e);
-        this.convert(type, t, it.init.e, "used to initialise");
+    const init = it.init;
+    if (type.k === "struct" && init?.k === "expr") {
+      // `struct P b = a;` copies every byte.
+      this.structValue(type, init.e);
+      this.emit("mv t0, a0", it.line);
+      const sym = this.declare(it.name, type, it.line);
+      this.addrSym(sym, it.line);
+      this.copy(type, it.line);
+      return this.visible(sym);
+    }
+    if (type.k !== "array" && type.k !== "struct") {
+      if (init) {
+        if (init.k === "list") this.err(it.line, `"${it.name}" is not an array, so it cannot take a list in braces`);
+        const t = this.rvalue(init.e);
+        this.convert(type, t, init.e, "used to initialise");
         const sym = this.declare(it.name, type, it.line);
         this.storeAt(sym.off, st(type), "a0", it.line);
         this.visible(sym);
@@ -272,25 +301,30 @@ export class CodeGen {
       return;
     }
     const sym = this.declare(it.name, type, it.line);
-    const init = it.init;
     if (!init) return this.visible(sym);
-    const el = type.of, sz = sizeOf(el);
-    const values: (Expr | number)[] = [];
-    if (init.k === "list") {
-      if (init.items.length > type.n) this.err(it.line, `Too many initialisers: the array "${it.name}" holds ${type.n}`);
-      values.push(...init.items);
-    } else if (el.k === "char" && init.e.k === "str") {
-      if (init.e.s.length > type.n) this.err(it.line, `The string is too long for "${it.name}", which holds ${type.n} characters`);
-      for (const ch of init.e.s) values.push(ch.charCodeAt(0) & 0xff);
-    } else this.err(it.line, `The array "${it.name}" needs an initialiser list like {1, 2, 3}`);
-    for (let i = 0; i < type.n; i++) {
-      const v = values[i];
-      if (v === undefined) { this.storeAt(sym.off + i * sz, st(el), "zero", it.line); continue; }
+    for (const leaf of this.leaves(type, init, it)) {
+      const v = leaf.value;
+      if (v === 0) { this.storeAt(sym.off + leaf.off, st(leaf.type), "zero", it.line); continue; }
       if (typeof v === "number") this.emit(`li a0, ${v}`, it.line);
-      else { this.convert(el, this.rvalue(v), v, "used to initialise"); }
-      this.storeAt(sym.off + i * sz, st(el), "a0", it.line);
+      else this.convert(leaf.type, this.rvalue(v), v, "used to initialise");
+      this.storeAt(sym.off + leaf.off, st(leaf.type), "a0", it.line);
     }
     this.visible(sym);
+  }
+
+  /** Leave the address of a struct value in a0, checking that it is the same struct. */
+  private structValue(want: StructType, e: Expr) {
+    const got = this.expr(e);
+    if (got !== want) this.err(e.line, `${typeName(got)} cannot be copied into ${typeName(want)}`);
+  }
+  /** Copy a whole struct from the address in t0 to the address in a0. */
+  private copy(t: StructType, line: number, bound?: VarInfo) {
+    const unit = t.align === 1 ? 1 : 4;
+    if (t.size > 2048) this.err(line, `${typeName(t)} is too large to copy whole (${t.size} bytes, the limit is 2048). Copy its members.`);
+    for (let off = 0; off < t.size; off += unit) {
+      this.emit(`${unit === 1 ? "lb" : "lw"} t1, ${off}(t0)`, line);
+      this.emit(`${unit === 1 ? "sb" : "sw"} t1, ${off}(a0)`, line, bound);
+    }
   }
 
   private stmt(s: Stmt) {
@@ -373,6 +407,8 @@ export class CodeGen {
   private load(t: Type, line: number, bound?: VarInfo) { this.emit(`${ld(t)} a0, 0(a0)`, line, bound); }
   /** The declared array that `e` indexes directly, so its loads and stores can be checked against its exact size. */
   private boundOf(e: Expr): VarInfo | undefined {
+    // `a[i].x` stays inside `a` too.
+    if (e.k === "member") return e.arrow ? undefined : this.boundOf(e.base);
     if (e.k !== "index" || e.base.k !== "var") return undefined;
     const s = this.lookup(e.base.name, e.base.line);
     return s.type.k === "array" ? s.info : undefined;
@@ -380,6 +416,7 @@ export class CodeGen {
 
   private elemSize(t: Extract<Type, { k: "ptr" }>, line: number): number {
     if (t.to.k === "void") this.err(line, "Arithmetic on a void * is not allowed. Cast it to char * first.");
+    if (incomplete(t.to)) this.err(line, `${typeName(t.to)} is not defined, so its size is not known`);
     return sizeOf(t.to);
   }
   /** Multiply an integer register by the size of what the pointer points to. */
@@ -392,6 +429,7 @@ export class CodeGen {
   /** Check that a value of type `from` can go where `to` is expected, like gcc does for the conversions that matter. */
   private convert(to: Type, from: Type, e: Expr, what: string) {
     if (from.k === "void") this.err(e.line, "A void value cannot be used here");
+    if (from.k === "struct" || to.k === "struct") this.err(e.line, `${typeName(from)} cannot be ${what} ${typeName(to)}`);
     if (isInteger(to)) {
       if (isPtr(from)) this.err(e.line, `${typeName(from)} cannot be ${what} ${typeName(to)}. Use a cast if you mean it.`);
       return;
@@ -408,6 +446,7 @@ export class CodeGen {
   private rvalue(e: Expr): Type {
     const t = this.expr(e);
     if (t.k === "void") this.err(e.line, "A void value cannot be used here");
+    if (t.k === "struct") this.err(e.line, `A whole ${typeName(t)} cannot be used here. Use one of its members, or its address with &.`);
     return t;
   }
 
@@ -415,7 +454,7 @@ export class CodeGen {
   private directLocal(e: Expr): Extract<Sym, { kind: "local" }> | null {
     if (e.k !== "var") return null;
     const s = this.lookup(e.name, e.line);
-    return s.kind === "local" && s.type.k !== "array" && fits(s.off) ? s : null;
+    return s.kind === "local" && s.type.k !== "array" && s.type.k !== "struct" && fits(s.off) ? s : null;
   }
 
   private addrSym(s: Sym, line: number) {
@@ -450,6 +489,23 @@ export class CodeGen {
         if (bt.to.k === "void") this.err(e.line, "Cannot index a void *. Cast it to a typed pointer first.");
         return bt.to;
       }
+      case "member": {
+        let t: Type;
+        if (e.arrow && e.base.k === "deref") {
+          const p = this.expr(e.base.e);
+          if (!isPtr(p) || p.to.k !== "struct") this.err(e.line, `-> needs a pointer to a struct, not ${typeName(p)}`);
+          t = p.to;
+        } else {
+          t = this.addr(e.base);
+          if (t.k !== "struct") this.err(e.line, `. needs a struct, not ${typeName(t)}${isPtr(t) && t.to.k === "struct" ? ". Use -> on a pointer." : ""}`);
+        }
+        if (t.k !== "struct" || !t.size) this.err(e.line, `${typeName(t)} is not defined, so it has no members to use`);
+        const field = t.fields.find((f) => f.name === e.name);
+        if (!field) this.err(e.line, `${typeName(t)} has no member called "${e.name}"`);
+        if (field.offset && fits(field.offset)) this.emit(`addi a0, a0, ${field.offset}`, e.line);
+        else if (field.offset) { this.emit(`li t1, ${field.offset}`, e.line); this.emit("add a0, a0, t1", e.line); }
+        return field.type;
+      }
       default: return this.err(e.line, "That is not something with an address. Use a variable, *p or a[i].");
     }
   }
@@ -480,7 +536,8 @@ export class CodeGen {
         if (!same(lt.to, rt.to)) this.err(line, `Cannot subtract ${typeName(rt)} from ${typeName(lt)}: they point to different types`);
         const sz = this.elemSize(lt, line);
         this.arith("-", "t0", "a0", line);
-        if (sz > 1) this.emit(`srai a0, a0, ${Math.log2(sz)}`, line);
+        if (sz & (sz - 1)) { this.emit(`li t1, ${sz}`, line); this.emit("div a0, a0, t1", line); }
+        else if (sz > 1) this.emit(`srai a0, a0, ${Math.log2(sz)}`, line);
         return INT;
       }
       if (isPtr(lt)) { this.scale("a0", lt, line); this.arith("-", "t0", "a0", line); return lt; }
@@ -501,13 +558,16 @@ export class CodeGen {
       case "var": {
         const s = this.lookup(e.name, e.line);
         if (s.type.k === "array") { this.addrSym(s, e.line); return ptr(s.type.of); }
+        if (s.type.k === "struct") { this.addrSym(s, e.line); return s.type; }
         if (s.kind === "local" && fits(s.off)) this.emit(`${ld(s.type)} a0, ${s.off}(s0)`, e.line);
         else { this.addrSym(s, e.line); this.load(s.type, e.line); }
         return s.type;
       }
-      case "deref": case "index": {
+      case "deref": case "index": case "member": {
         const t = this.addr(e);
-        this.load(t, e.line, this.boundOf(e));
+        // An array becomes its address, and a struct is handled by its address.
+        if (t.k === "array") return ptr(t.of);
+        if (t.k !== "struct") this.load(t, e.line, this.boundOf(e));
         return t;
       }
       case "addr": {
@@ -544,6 +604,15 @@ export class CodeGen {
         const tt = this.scratch(() => this.addr(e.target));
         if (tt.k === "array") this.err(e.line, "Cannot assign to a whole array. Copy it element by element.");
         const bound = this.boundOf(e.target);
+        if (tt.k === "struct") {
+          if (e.op !== "=") this.err(e.line, `The operator ${e.op} cannot be used on a struct`);
+          this.structValue(tt, e.e);
+          this.push(e.line);
+          this.addr(e.target);
+          this.pop("t0", e.line);
+          this.copy(tt, e.line, bound);
+          return tt;
+        }
         if (e.op === "=") {
           this.convert(tt, this.rvalue(e.e), e.e, "assigned to");
           const direct = this.directLocal(e.target);
@@ -590,6 +659,7 @@ export class CodeGen {
         return tt;
       }
       case "cast": {
+        if (e.to.k === "struct") this.err(e.line, `A value cannot be cast to ${typeName(e.to)}. Cast a pointer instead.`);
         this.rvalue(e.e);
         if (e.to.k === "char") this.trunc("a0", e.line);
         return e.to;
@@ -598,8 +668,8 @@ export class CodeGen {
       case "sizeofE": {
         const inner = e.e;
         const t = inner.k === "str" ? array(CHAR, inner.s.length + 1)
-          : inner.k === "var" ? this.lookup(inner.name, inner.line).type
-          : this.scratch(() => this.rvalue(inner));
+          : this.scratch(() => (LVALUE_KINDS.has(inner.k) ? this.addr(inner) : this.expr(inner)));
+        if (incomplete(t)) this.err(e.line, `The size of ${typeName(t)} is not known: it is not defined yet`);
         this.emit(`li a0, ${sizeOf(t)}`, e.line);
         return INT;
       }
