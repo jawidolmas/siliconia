@@ -14,6 +14,8 @@ import { CHECKERS } from "./challenges/checkers";
 import { CONCEPTS, computeMastery, nextAction } from "./concepts";
 import { buildDailyPlan, dayKey, dayStart, STEP_IDS } from "./daily";
 import { DailyView } from "./daily/DailyView";
+import { DEFAULT_GEOMETRY, runCache } from "./debugger/cache";
+import { CachePanel } from "./debugger/ui/CachePanel";
 import { DebuggerPage } from "./debugger/ui/DebuggerPage";
 import { DataPanel } from "./home/DataPanel";
 import { HomeView } from "./home/HomeView";
@@ -59,6 +61,7 @@ for (const c of CATALOG) {
 for (const l of LESSONS) add(`Lesson ${l.id}`, <LessonPage lesson={l} progress={{ opened: true, predictionsRevealed: [] }} passed={new Set()} onReveal={noop} onOpenLab={noop} onOpenChallenge={noop} onBack={noop} />);
 for (const lab of labs) add(`Lab ${lab.id}`, <Workspace lab={lab} picker={null} />);
 add("Lab debugger", <DebuggerPage picker={null} />);
+add("Lab debugger cache", <CachePanel run={runCache([], 0, DEFAULT_GEOMETRY)} geometry={DEFAULT_GEOMETRY} onGeometry={noop} source={[]} />);
 add("Settings data panel", <DataPanel data={returning} store={defaultStore} onChanged={async () => undefined} />);
 for (const m of menu) add(`Top bar, ${m.id}`, <TopBar route={m.route} />);
 
