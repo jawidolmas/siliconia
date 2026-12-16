@@ -9,7 +9,7 @@ import { Home } from "../home/Home";
 import { trackSession } from "../instrument";
 import { defaultStore } from "../progress";
 import { Landing } from "../landing/Landing";
-import { LabPage } from "./LabPage";
+import { DEBUGGER_ID, LabPage } from "./LabPage";
 import { Settings } from "./Settings";
 import { TopBar } from "./TopBar";
 import { pageTitle } from "./nav";
@@ -33,7 +33,7 @@ export function App() {
   const place = route.page === "learn" ? `learn/${route.lessonId}` : route.page === "practice" ? `practice/${route.challengeId}` : route.page;
   useEffect(() => { main.current?.scrollTo(0, 0); }, [place]);
 
-  const goLab = (id: string) => navigate({ page: "lab", labId: known(labs, id) });
+  const goLab = (id: string) => navigate({ page: "lab", labId: known([...labs, { id: DEBUGGER_ID }], id) });
   const goChallenge = (id: string) => navigate({ page: "practice", challengeId: id });
   const goLesson = (id: string) => navigate({ page: "learn", lessonId: id });
 
