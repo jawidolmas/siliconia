@@ -5,9 +5,11 @@ import { shortcutFor } from "../../ui-kit/workspace/shortcuts";
 import { compile } from "../cc";
 import { regName } from "../isa";
 import { DATA_BASE, HEAP_BASE, RODATA_BASE, STACK_TOP } from "../memmap";
+import { alive, lastWrite, regionAt, select, type Selection } from "../select";
 import { DebugSession } from "../session";
-import { declare } from "../vars";
+import { declare, type VarInfo } from "../vars";
 import { changes, format, hex, target } from "../view";
+import { Inspect } from "./Inspect";
 import "../../ui-kit/workspace/workspace.css";
 import "./debugger.css";
 
@@ -43,6 +45,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [region, setRegion] = useState("stack");
+  const [picked, setPicked] = useState<Selection | null>(null);
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   useEffect(() => () => session.pause(), [session]);
 
@@ -61,7 +64,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
   }, [session, editing]);
 
   const run = () => {
-    try { setSession(load(source)); setEditing(false); setError(""); }
+    try { setSession(load(source)); setPicked(null); setEditing(false); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
@@ -70,9 +73,20 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
   const frames = m.frames();
   const lines = source.replace(/\n$/, "").split("\n");
 
-  const vars = (list: { info: Parameters<typeof declare>[0]; addr: number }[]) => (
+  const position = session.trace.position;
+  const choose = (s: Selection | null) => {
+    setPicked(s);
+    if (!s) return;
+    const r = regionAt(m, s.addr);
+    if (MEM_TABS.some((t) => t.id === r)) setRegion(r);
+  };
+  const pick = (name: string, addr: number, type?: VarInfo["type"], size?: number) => choose(select(m, records, position, name, addr, type, size));
+  const write = picked && alive(m, records, position, picked) ? lastWrite(records, position, picked.addr, picked.size, picked.born) : null;
+  const wrote = write === null ? null : records[write].line;
+
+  const vars = (list: { info: VarInfo; addr: number }[]) => (
     <Table caption="Variables" rows={list} rowKey={(v) => `${v.addr}-${v.info.name}`} columns={[
-      { key: "n", header: "Variable", render: (v) => <code>{declare(v.info)}</code> },
+      { key: "n", header: "Variable", render: (v) => <button type="button" className="dbg-link" onClick={() => pick(v.info.name, v.addr, v.info.type)}><code>{declare(v.info)}</code></button> },
       { key: "v", header: "Value", render: (v) => <code className={changed.touched(v.addr, 4) ? "dbg-new" : undefined}>{format(m, v.addr, v.info.type)}</code> },
       { key: "a", header: "Address", render: (v) => <code>{hex(v.addr)}</code>, hideNarrow: true },
     ]} />
@@ -82,8 +96,12 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
     : region === "heap" ? [HEAP_BASE, m.heapEnd()]
     : region === "data" ? [DATA_BASE, DATA_BASE + (session.program.data?.length ?? 0)]
     : [RODATA_BASE, m.rodataEnd];
-  const words = Array.from({ length: Math.min(MAX_ROWS, Math.ceil(Math.max(0, to - from) / 4)) }, (_, i) => from + i * 4);
-  const hidden = Math.ceil(Math.max(0, to - from) / 4) - words.length;
+  // Keep the followed object in view, even when it is far down the region or below the stack pointer.
+  const mark = picked && regionAt(m, picked.addr) === region ? picked.addr - (picked.addr % 4) : null;
+  const start = mark === null || (mark >= from && mark < from + MAX_ROWS * 4) ? from : mark < from ? mark : mark - 16;
+  const total = Math.ceil(Math.max(0, to - start) / 4);
+  const words = Array.from({ length: Math.min(MAX_ROWS, total) }, (_, i) => start + i * 4);
+  const hidden = total - words.length + (start - from) / 4;
 
   return (
     <div className="dbg">
@@ -117,8 +135,8 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
               : (
                 <ol className="dbg-src">
                   {lines.map((text, i) => (
-                    <li key={i} className={i + 1 === session.line ? "dbg-now" : undefined} aria-current={i + 1 === session.line ? "step" : undefined}>
-                      <span aria-hidden="true">{i + 1 === session.line ? "▶" : ""}</span><span>{i + 1}</span><code>{text}</code>
+                    <li key={i} className={[i + 1 === session.line && "dbg-now", i + 1 === wrote && "dbg-wrote"].filter(Boolean).join(" ") || undefined} aria-current={i + 1 === session.line ? "step" : undefined}>
+                      <span aria-hidden="true">{i + 1 === session.line ? "▶" : i + 1 === wrote ? "✎" : ""}</span><span>{i + 1}</span><code>{text}</code>
                     </li>
                   ))}
                 </ol>
@@ -132,6 +150,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
         </div>
 
         <div className="dbg-col">
+          {picked && <Inspect session={session} selection={picked} onSelect={choose} />}
           <Panel title="Call stack">
             {[...frames.keys()].reverse().map((i) => (
               <section key={i} className="dbg-frame">
@@ -146,7 +165,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
           </Panel>
           <Panel title="Heap table">
             <Table caption="Heap allocations" rows={m.allocations().map((b, i) => ({ ...b, id: i + 1 }))} rowKey={(b) => String(b.id)} columns={[
-              { key: "id", header: "Block", render: (b) => `#${b.id}` },
+              { key: "id", header: "Block", render: (b) => <button type="button" className="dbg-link" onClick={() => pick(`heap #${b.id}`, b.addr, undefined, b.size)}>#{b.id}</button> },
               { key: "a", header: "Address", render: (b) => <code>{hex(b.addr)}</code> },
               { key: "s", header: "Bytes", render: (b) => b.size, align: "right" },
               { key: "st", header: "State", render: (b) => <Badge status={b.state === "live" ? "success" : "warning"}>{b.state}</Badge> },
@@ -156,8 +175,8 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
           </Panel>
           <Panel title="Memory">
             <Tabs label="Memory region" tabs={MEM_TABS} value={region} onChange={setRegion}>
-              <Table caption="Memory words" rows={words} rowKey={String} columns={[
-                { key: "a", header: "Address", render: (a) => <code>{hex(a)}</code> },
+              <Table caption="Memory words" rows={words} rowKey={String} selectedKey={mark === null ? undefined : String(mark)} columns={[
+                { key: "a", header: "Address", render: (a) => <button type="button" className="dbg-link" onClick={() => pick(m.describe(a)?.label ?? `word at ${hex(a)}`, a)}><code>{hex(a)}</code></button> },
                 { key: "b", header: "Bytes", render: (a) => <code className={changed.touched(a, 4) ? "dbg-new" : undefined}>{Array.from(m.mem.subarray(a, a + 4), (x) => x.toString(16).padStart(2, "0")).join(" ")}</code> },
                 { key: "w", header: "Holds", render: (a) => region === "heap" ? target(m, a).replace("→ ", "") : m.describe(a)?.label ?? "" },
               ]} />
