@@ -23,8 +23,8 @@ const message = (src: string): string => {
 };
 
 describe("reference C programs against native gcc", () => {
-  it("has twenty-six programs, each with gcc's expected result", () => {
-    expect(REF_C_PROGRAMS).toHaveLength(26);
+  it("has thirty programs, each with gcc's expected result", () => {
+    expect(REF_C_PROGRAMS).toHaveLength(30);
     expect(Object.keys(GCC_EXPECTED).sort()).toEqual(REF_C_PROGRAMS.map((p) => p.id).sort());
   });
   for (const p of REF_C_PROGRAMS) {
@@ -195,7 +195,7 @@ describe("compile errors name the line and say what to do", () => {
   });
   it("features that come later say so", () => {
     expect(message("int main() { unsigned x = 1; }")).toMatch(/"unsigned" is not supported yet/);
-    expect(message("struct p { int x; };")).toMatch(/"struct" is not supported yet/);
+    expect(message("union p { int x; };")).toMatch(/"union" is not supported yet/);
     expect(message("int main() { long x; }")).toMatch(/"long" is not supported yet/);
   });
 });
