@@ -61,6 +61,13 @@ export class DebugSession {
   nextInstr = () => this.move(() => { this.trace.forward(); });
   reset = () => { this.pause(); this.move(() => this.trace.seek(this.home)); this.span = [this.home, this.home]; };
 
+  /** Jump to the state after `n` steps and highlight what the last of them did. */
+  seek(n: number): void {
+    this.trace.seek(Math.max(this.home, n));
+    this.span = [Math.max(this.home, this.trace.position - 1), this.trace.position];
+    this.emit();
+  }
+
   play(): void {
     if (this.running || !this.canStep) return;
     this.running = true;
