@@ -15,6 +15,9 @@ import { CONCEPTS, computeMastery, nextAction } from "./concepts";
 import { buildDailyPlan, dayKey, dayStart, STEP_IDS } from "./daily";
 import { DailyView } from "./daily/DailyView";
 import { DEFAULT_GEOMETRY, runCache } from "./debugger/cache";
+import { compile } from "./debugger/cc";
+import { DebugSession } from "./debugger/session";
+import { CpuPanel } from "./debugger/ui/CpuPanel";
 import { CachePanel } from "./debugger/ui/CachePanel";
 import { DebuggerPage } from "./debugger/ui/DebuggerPage";
 import { DataPanel } from "./home/DataPanel";
@@ -62,6 +65,7 @@ for (const l of LESSONS) add(`Lesson ${l.id}`, <LessonPage lesson={l} progress={
 for (const lab of labs) add(`Lab ${lab.id}`, <Workspace lab={lab} picker={null} />);
 add("Lab debugger", <DebuggerPage picker={null} />);
 add("Lab debugger cache", <CachePanel run={runCache([], 0, DEFAULT_GEOMETRY)} geometry={DEFAULT_GEOMETRY} onGeometry={noop} source={[]} />);
+add("Lab debugger CPU", <CpuPanel session={new DebugSession(compile("int main(void) { return 0; }").program)} />);
 add("Settings data panel", <DataPanel data={returning} store={defaultStore} onChanged={async () => undefined} />);
 for (const m of menu) add(`Top bar, ${m.id}`, <TopBar route={m.route} />);
 
