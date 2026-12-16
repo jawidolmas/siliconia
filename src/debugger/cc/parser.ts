@@ -1,6 +1,6 @@
 import { constEval } from "./consteval";
 import { CompileError, lex, type Token } from "./lexer";
-import { CHAR, INT, VOID, array, ptr, type Type } from "./types";
+import { CHAR, INT, VOID, array, defineStruct, incomplete, ptr, struct, typeName, type StructType, type Type } from "./types";
 
 export type Expr =
   | { k: "num"; v: number; line: number }
@@ -15,11 +15,13 @@ export type Expr =
   | { k: "addr"; e: Expr; line: number }
   | { k: "deref"; e: Expr; line: number }
   | { k: "index"; base: Expr; idx: Expr; line: number }
+  /** `s.name`, or `p->name`, which is read as `(*p).name` with `arrow` set. */
+  | { k: "member"; base: Expr; name: string; arrow: boolean; line: number }
   | { k: "cast"; to: Type; e: Expr; line: number }
   | { k: "sizeofT"; t: Type; line: number }
   | { k: "sizeofE"; e: Expr; line: number };
 
-export type Init = { k: "expr"; e: Expr } | { k: "list"; items: Expr[]; line: number };
+export type Init = { k: "expr"; e: Expr } | { k: "list"; items: Init[]; line: number };
 export interface DeclItem { name: string; type: Type; init: Init | null; line: number }
 export type Stmt =
   | { k: "decl"; items: DeclItem[]; line: number }
@@ -39,10 +41,11 @@ export interface Unit { funcs: Func[]; globals: DeclItem[] }
 
 const LEVELS: string[][] = [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", ">", "<=", ">="], ["<<", ">>"], ["+", "-"], ["*", "/", "%"]];
 const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="]);
-const LVALUES = new Set(["var", "deref", "index"]);
+const LVALUES = new Set(["var", "deref", "index", "member"]);
 
 class Parser {
   private p = 0;
+  private structs = new Map<string, StructType>();
   constructor(private t: Token[]) {}
 
   private peek = (o = 0) => this.t[Math.min(this.p + o, this.t.length - 1)];
@@ -58,15 +61,43 @@ class Parser {
     if (this.peek().kind !== "id") this.fail(`Expected a name ${why}, found "${this.peek().text}"`);
     return this.next();
   }
-  private typeStart = (o = 0) => this.is("int", o) || this.is("char", o) || this.is("void", o) || this.is("const", o);
+  private typeStart = (o = 0) => this.is("int", o) || this.is("char", o) || this.is("void", o) || this.is("const", o) || this.is("struct", o);
 
   // ---- types and declarators
-  private baseType(): Type {
+  private baseType(define = false): Type {
     while (this.accept("const")) { /* const is accepted and ignored */ }
     const t = this.next();
-    const base = t.text === "int" ? INT : t.text === "char" ? CHAR : t.text === "void" ? VOID : this.fail(`Expected a type (int, char or void), found "${t.text}"`, t);
+    const base = t.text === "struct" ? this.structType(define)
+      : t.text === "int" ? INT : t.text === "char" ? CHAR : t.text === "void" ? VOID
+      : this.fail(`Expected a type (int, char, void or struct), found "${t.text}"`, t);
     while (this.accept("const")) { /* ignored */ }
     return base;
+  }
+  /** After the word `struct`: its name, and its definition where one is allowed. */
+  private structType(define: boolean): StructType {
+    const name = this.ident("after struct, like struct Node");
+    let s = this.structs.get(name.text);
+    if (!s) this.structs.set(name.text, (s = struct(name.text)));
+    if (!this.is("{")) return s;
+    if (!define) this.fail("Define a struct outside any function, then use it by its name", name);
+    if (s.size) this.fail(`struct ${name.text} is defined twice`, name);
+    const open = this.next();
+    const members: { name: string; type: Type }[] = [];
+    while (!this.accept("}")) {
+      if (this.peek().kind === "eof") this.fail("This struct is never closed. Add }; at its end.", open);
+      if (!this.typeStart()) this.fail(`Expected a type for a member of struct ${name.text}, found "${this.peek().text}"`);
+      const base = this.baseType();
+      do {
+        const d = this.declarator(base);
+        if (d.type.k === "array" && d.type.n < 0) this.fail(`The member "${d.name.text}" needs a size`, d.name);
+        if (members.some((m) => m.name === d.name.text)) this.fail(`struct ${name.text} has two members called "${d.name.text}"`, d.name);
+        members.push({ name: d.name.text, type: d.type });
+      } while (this.accept(","));
+      this.expect(";", "after the member");
+    }
+    if (!members.length) this.fail(`struct ${name.text} needs at least one member`, name);
+    defineStruct(s, members);
+    return s;
   }
   private stars(base: Type): Type {
     let t = base;
@@ -98,21 +129,22 @@ class Parser {
     const type = this.suffix(t, name);
     if (type.k === "void") this.fail(`"${name.text}" cannot be void. Use void * for a pointer to anything.`, name);
     if (type.k === "array" && type.of.k === "void") this.fail(`"${name.text}" cannot be an array of void`, name);
+    if (incomplete(type)) this.fail(`"${name.text}" uses a struct that is not defined yet. Define it first, or declare a pointer to it.`, name);
     return { name, type };
   }
   private init(): Init | null {
-    if (!this.accept("=")) return null;
-    if (this.is("{")) {
-      const open = this.next();
-      const items: Expr[] = [];
-      while (!this.is("}")) {
-        items.push(this.expr());
-        if (!this.accept(",")) break;
-      }
-      this.expect("}", "to close the initialiser list");
-      return { k: "list", items, line: open.line };
+    return this.accept("=") ? this.initValue() : null;
+  }
+  private initValue(): Init {
+    if (!this.is("{")) return { k: "expr", e: this.expr() };
+    const open = this.next();
+    const items: Init[] = [];
+    while (!this.is("}")) {
+      items.push(this.initValue());
+      if (!this.accept(",")) break;
     }
-    return { k: "expr", e: this.expr() };
+    this.expect("}", "to close the initialiser list");
+    return { k: "list", items, line: open.line };
   }
   private declList(base: Type): DeclItem[] {
     const items: DeclItem[] = [];
@@ -129,7 +161,8 @@ class Parser {
     while (this.peek().kind !== "eof") {
       const start = this.peek();
       if (!this.typeStart()) this.fail(`Expected a type (int, char or void) to start a declaration, found "${start.text}"`);
-      const base = this.baseType();
+      const base = this.baseType(true);
+      if (base.k === "struct" && this.accept(";")) continue;
       const save = this.p;
       const t = this.stars(base);
       const name = this.ident("for the function or variable");
@@ -277,6 +310,7 @@ class Parser {
         this.next();
         const ty = this.typeName();
         this.expect(")", "after the type in sizeof");
+        if (incomplete(ty)) this.fail(`The size of ${typeName(ty)} is not known: it is not defined yet`, t);
         return { k: "sizeofT", t: ty, line: t.line };
       }
       return { k: "sizeofE", e: this.unary(), line: t.line };
@@ -298,6 +332,10 @@ class Parser {
         const idx = this.expr();
         this.expect("]", "to close the index");
         e = { k: "index", base: e, idx, line: t.line };
+      } else if (this.accept(".")) {
+        e = { k: "member", base: e, name: this.ident("of the member after .").text, arrow: false, line: t.line };
+      } else if (this.accept("->")) {
+        e = { k: "member", base: { k: "deref", e, line: t.line }, name: this.ident("of the member after ->").text, arrow: true, line: t.line };
       } else if ((this.is("++") || this.is("--")) && LVALUES.has(e.k)) {
         const op = this.next().text as "++" | "--";
         e = { k: "incdec", op, prefix: false, target: e, line: t.line };
