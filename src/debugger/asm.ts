@@ -1,4 +1,5 @@
 import { CODE_BASE } from "./memmap";
+import type { DebugInfo, VarInfo } from "./vars";
 import { B_OPS, I_OPS, LOAD_OPS, R_OPS, REG_NAMES, SHIFT_OPS, STORE_OPS, decode, disasm, encode } from "./isa";
 
 export class AsmError extends Error {
@@ -8,7 +9,12 @@ export class AsmError extends Error {
 }
 
 /** One line of assembly, optionally tagged with the source line (of the C program) it came from. */
-export interface AsmLine { text: string; line?: number }
+export interface AsmLine {
+  text: string;
+  line?: number;
+  /** For a load or store made by indexing a declared array: the array it must stay inside. */
+  bound?: VarInfo;
+}
 
 /** An assembled program. `srcLines[i]` is the C source line of instruction i, or null for code with no source line. */
 export interface Program {
@@ -22,6 +28,10 @@ export interface Program {
   data?: number[];
   /** Bytes loaded at RODATA_BASE, read-only: string literals. */
   rodata?: number[];
+  /** `bounds[i]` is the array instruction i indexes, or null. */
+  bounds?: (VarInfo | null)[];
+  /** Variables and frames, when the program came from the C compiler. */
+  debug?: DebugInfo;
 }
 
 const REGS: Record<string, number> = { fp: 8 };
@@ -101,7 +111,7 @@ function expand(name: string, ops: string[], line: number): Prim[] {
 /** Assemble RV32IM text, or lines tagged with the C source line they came from. Labels may share a line with an instruction. */
 export function assemble(input: string | AsmLine[]): Program {
   const lines: AsmLine[] = typeof input === "string" ? input.split(/\r?\n/).map((text) => ({ text })) : input;
-  const prims: { p: Prim; line: number; src: number | null }[] = [];
+  const prims: { p: Prim; line: number; src: number | null; bound: VarInfo | null }[] = [];
   const labels = new Map<string, number>();
 
   lines.forEach((l, i) => {
@@ -118,7 +128,7 @@ export function assemble(input: string | AsmLine[]): Program {
     const name = (sp < 0 ? t : t.slice(0, sp)).toLowerCase();
     const rest = sp < 0 ? "" : t.slice(sp).trim();
     const ops = rest ? rest.split(",").map((s) => s.trim()) : [];
-    for (const p of expand(name, ops, line)) prims.push({ p, line, src: l.line ?? null });
+    for (const p of expand(name, ops, line)) prims.push({ p, line, src: l.line ?? null, bound: l.bound ?? null });
   });
 
   const words = prims.map(({ p: [name, ops], line }, idx) => {
@@ -177,6 +187,7 @@ export function assemble(input: string | AsmLine[]): Program {
     words,
     listing: words.map((w) => disasm(decode(w)!)),
     srcLines: prims.map((p) => p.src),
+    bounds: prims.map((p) => p.bound),
     labels: Object.fromEntries([...labels].map(([k, v]) => [k, CODE_BASE + v * 4])),
   };
 }
