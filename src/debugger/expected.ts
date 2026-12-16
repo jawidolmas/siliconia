@@ -79,5 +79,29 @@ export const GCC_EXPECTED: Record<string, { output: string; exit: number }> = {
   "mutual-recursion": {
     "output": "1 1 0\n",
     "exit": 0
+  },
+  "heap-array": {
+    "output": "285 81\n",
+    "exit": 0
+  },
+  "heap-matrix": {
+    "output": "164 11\n",
+    "exit": 0
+  },
+  "heap-strdup": {
+    "output": "HEAP MEMORY 11\n",
+    "exit": 0
+  },
+  "heap-grow": {
+    "output": "20 32 630\n",
+    "exit": 0
+  },
+  "heap-calloc": {
+    "output": "8 7\n11\n",
+    "exit": 0
+  },
+  "heap-reuse": {
+    "output": "239400\n",
+    "exit": 0
   }
 };
