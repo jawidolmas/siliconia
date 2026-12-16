@@ -1,0 +1,19 @@
+/* Debugger panels. Each column scrolls by itself on a wide screen; on a narrow one the page scrolls. */
+.dbg { height: calc(100dvh - var(--topbar-height)); display: grid; grid-template-rows: auto minmax(0, 1fr); font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
+.dbg-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) minmax(0, 3fr); gap: var(--space-3); padding: var(--space-3); min-height: 0; }
+.dbg-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; overflow: auto; }
+.dbg-col > * { flex: none; }
+.dbg code, .dbg-out, .dbg-edit { font-family: var(--font-mono); }
+.dbg-src { margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+.dbg-src li { display: grid; grid-template-columns: 2ch 3ch max-content; gap: var(--space-2); white-space: pre; }
+.dbg-src li.dbg-now { background: var(--mint-tint); font-weight: var(--weight-strong); }
+.dbg-edit { width: 100%; min-height: 60vh; box-sizing: border-box; font-size: var(--text-sm); }
+.dbg-out { margin: 0; white-space: pre-wrap; }
+.dbg-fault { color: var(--danger); }
+.dbg-new { background: var(--mint-tint); text-decoration: underline; }
+.dbg-frame h4 { margin: var(--space-2) 0; }
+@media (max-width: 1199px) {
+  .dbg { height: auto; }
+  .dbg-grid { grid-template-columns: minmax(0, 1fr); }
+  .dbg-col { overflow: visible; }
+}
