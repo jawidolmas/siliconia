@@ -11,6 +11,7 @@ import { DebugSession } from "../session";
 import { declare, type VarInfo } from "../vars";
 import { changes, format, hex, target } from "../view";
 import { CachePanel } from "./CachePanel";
+import { CpuPanel } from "./CpuPanel";
 import { Inspect } from "./Inspect";
 import "../../ui-kit/workspace/workspace.css";
 import "./debugger.css";
@@ -47,7 +48,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [region, setRegion] = useState("stack");
-  const [view, setView] = useState<"memory" | "cache">("memory");
+  const [view, setView] = useState<"memory" | "cache" | "cpu">("memory");
   const [geometry, setGeometry] = useState(DEFAULT_GEOMETRY);
   const [picked, setPicked] = useState<Selection | null>(null);
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
@@ -117,6 +118,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
           <FidelityBadge fidelity="functional" />
           <Badge title="Addresses and execution belong to Siliconia's model, not your computer">Simulated</Badge>
           <Button variant="quiet" aria-pressed={view === "cache"} onClick={() => setView(view === "cache" ? "memory" : "cache")}>Cache view</Button>
+          <Button variant="quiet" aria-pressed={view === "cpu"} onClick={() => setView(view === "cpu" ? "memory" : "cpu")}>CPU view</Button>
         </div>
         {!editing && (
           <div className="ws-bar-group" role="group" aria-label="Execution controls">
@@ -126,6 +128,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
               ? <Button onClick={session.pause}>Pause</Button>
               : <Button variant="primary" onClick={() => session.play()} disabled={!session.canStep}>Play</Button>}
             <Button onClick={session.nextLine} disabled={!session.canStep || session.running}>Next line</Button>
+            <Button onClick={session.prevInstr} disabled={!session.canBack || session.running}>Back instruction</Button>
             <Button onClick={session.nextInstr} disabled={!session.canStep || session.running}>Next instruction</Button>
           </div>
         )}
@@ -157,7 +160,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
         </div>
 
         <div className="dbg-col">
-          {cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
+          {view === "cpu" ? <CpuPanel session={session} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
           {picked && <Inspect session={session} selection={picked} onSelect={choose} />}
           <Panel title="Call stack">
             {[...frames.keys()].reverse().map((i) => (
