@@ -176,9 +176,9 @@ describe("faults in compiled C", () => {
     const t = runC("int main() { print_str(0); return 0; }");
     expect(t.machine.fault!.message).toMatch(/^print_str: Null pointer dereference/);
   });
-  it("reading past the end of a global array stays inside the data region", () => {
+  it("reading past the end of a global array is an overflow, even inside the data region", () => {
     const t = runC("int a[2] = {1, 2};\nint main() { return a[5000]; }");
-    expect(t.machine.fault).toBeNull();
+    expect(t.machine.fault?.kind).toBe("array-overflow");
   });
   it("replay across all of it is exact", () => {
     const t = runC("char g[4] = \"abc\";\nint main() { int a[3] = {1, 2, 3}; int *p = a; p[1] = 9; g[0] = 'x'; print_str(g); return *p + p[1]; }");
