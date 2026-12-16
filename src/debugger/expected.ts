@@ -119,5 +119,17 @@ export const GCC_EXPECTED: Record<string, { output: string; exit: number }> = {
   "struct-tree": {
     "output": "20 30 40 50 60 70 80 \n",
     "exit": 0
+  },
+  "int-unsigned": {
+    "output": "4294967295 1431655765 5 15 -4 358175604 268435455\n",
+    "exit": 0
+  },
+  "int-narrow": {
+    "output": "4 -32768 65535 -2722 65914 -56 300000\n",
+    "exit": 0
+  },
+  "heap-realloc": {
+    "output": "2470 32 5\n",
+    "exit": 0
   }
 };
