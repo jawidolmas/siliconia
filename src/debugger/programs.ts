@@ -502,4 +502,157 @@ int main() {
 }
 `,
   },
+  {
+    id: "heap-array",
+    title: "A dynamic array from malloc",
+    source: `int main() {
+  int n = 10;
+  int *a = malloc(n * sizeof(int));
+  for (int i = 0; i < n; i++) a[i] = i * i;
+  int sum = 0;
+  for (int i = 0; i < n; i++) sum += a[i];
+  print_int(sum);
+  putchar(32);
+  print_int(a[9]);
+  putchar(10);
+  free(a);
+  return 0;
+}
+`,
+  },
+  {
+    id: "heap-matrix",
+    title: "A matrix as an array of row pointers",
+    source: `int main() {
+  int rows = 3;
+  int cols = 4;
+  int **m = malloc(rows * sizeof(int *));
+  for (int i = 0; i < rows; i++) {
+    m[i] = malloc(cols * sizeof(int));
+    for (int j = 0; j < cols; j++) m[i][j] = i * cols + j;
+  }
+  int weighted = 0;
+  for (int i = 0; i < rows; i++)
+    for (int j = 0; j < cols; j++) weighted += m[i][j] * (i + 1);
+  print_int(weighted);
+  putchar(32);
+  print_int(m[2][3]);
+  putchar(10);
+  for (int i = 0; i < rows; i++) free(m[i]);
+  free(m);
+  return 0;
+}
+`,
+  },
+  {
+    id: "heap-strdup",
+    title: "Duplicate a string on the heap and shout it",
+    source: `int length(char *s) {
+  int n = 0;
+  while (s[n]) n++;
+  return n;
+}
+
+char *duplicate(char *s) {
+  int n = length(s);
+  char *d = malloc(n + 1);
+  for (int i = 0; i <= n; i++) d[i] = s[i];
+  return d;
+}
+
+void shout(char *s) {
+  while (*s) {
+    if (*s >= 'a' && *s <= 'z') *s = *s - 32;
+    s++;
+  }
+}
+
+int main() {
+  char *a = duplicate("heap memory");
+  shout(a);
+  print_str(a);
+  putchar(32);
+  print_int(length(a));
+  putchar(10);
+  free(a);
+  return 0;
+}
+`,
+  },
+  {
+    id: "heap-grow",
+    title: "A vector that doubles: allocate, copy, free the old one",
+    source: `int main() {
+  int cap = 2;
+  int len = 0;
+  int *v = malloc(cap * sizeof(int));
+  for (int i = 1; i <= 20; i++) {
+    if (len == cap) {
+      int *bigger = malloc(cap * 2 * sizeof(int));
+      for (int j = 0; j < len; j++) bigger[j] = v[j];
+      free(v);
+      v = bigger;
+      cap = cap * 2;
+    }
+    v[len] = i * 3;
+    len++;
+  }
+  int sum = 0;
+  for (int i = 0; i < len; i++) sum += v[i];
+  print_int(len);
+  putchar(32);
+  print_int(cap);
+  putchar(32);
+  print_int(sum);
+  putchar(10);
+  free(v);
+  return 0;
+}
+`,
+  },
+  {
+    id: "heap-calloc",
+    title: "calloc starts at zero; two small blocks side by side",
+    source: `int main() {
+  int *z = calloc(8, sizeof(int));
+  int zeros = 0;
+  for (int i = 0; i < 8; i++) if (z[i] == 0) zeros++;
+  z[3] = 7;
+  int total = 0;
+  for (int i = 0; i < 8; i++) total += z[i];
+  print_int(zeros);
+  putchar(32);
+  print_int(total);
+  putchar(10);
+  free(z);
+  int *a = malloc(4);
+  int *b = malloc(4);
+  *a = 5;
+  *b = 6;
+  print_int(*a + *b);
+  putchar(10);
+  free(a);
+  free(b);
+  return 0;
+}
+`,
+  },
+  {
+    id: "heap-reuse",
+    title: "Four hundred malloc and free pairs of 1000 bytes: the heap is reused",
+    source: `int main() {
+  int sum = 0;
+  for (int i = 0; i < 400; i++) {
+    int *p = malloc(1000);
+    p[0] = i;
+    p[249] = i * 2;
+    sum += p[0] + p[249];
+    free(p);
+  }
+  print_int(sum);
+  putchar(10);
+  return 0;
+}
+`,
+  },
 ];
