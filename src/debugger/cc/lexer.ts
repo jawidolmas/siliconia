@@ -7,11 +7,11 @@ export class CompileError extends Error {
 export type TokKind = "num" | "str" | "id" | "kw" | "op" | "eof";
 export interface Token { kind: TokKind; text: string; value: number; line: number; col: number; str?: string }
 
-const KEYWORDS = new Set(["int", "char", "void", "const", "sizeof", "if", "else", "while", "for", "return", "break", "continue"]);
+const KEYWORDS = new Set(["int", "char", "void", "const", "sizeof", "if", "else", "while", "for", "return", "break", "continue", "struct"]);
 /** C features that are planned but not built yet. They get a clear message instead of a confusing syntax error. */
-const LATER = new Set(["short", "long", "unsigned", "signed", "float", "double", "struct", "union", "enum", "typedef", "static", "switch", "case", "default", "do", "goto"]);
-const OPS2 = ["==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>"];
-const OPS1 = "+-*/%<>=!&|^~(){}[];,";
+const LATER = new Set(["short", "long", "unsigned", "signed", "float", "double", "union", "enum", "typedef", "static", "switch", "case", "default", "do", "goto"]);
+const OPS2 = ["->", "==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>"];
+const OPS1 = "+-*/%<>=!&|^~(){}[];,.";
 const ESCAPES: Record<string, number> = { n: 10, t: 9, r: 13, "0": 0, "\\": 92, "'": 39, '"': 34 };
 
 export function lex(src: string): Token[] {
@@ -40,6 +40,7 @@ export function lex(src: string): Token[] {
       const at = i;
       const m = /^(0[xX][0-9a-fA-F]+|\d+)/.exec(src.slice(i))!;
       i += m[0].length;
+      if (src[i] === "." && /\d/.test(src[i + 1] ?? "")) err("Numbers with a decimal point are not supported: this compiler has no float or double", at);
       if (/[A-Za-z_]/.test(src[i] ?? "")) err(`"${m[0]}${src[i]}" is not a valid number`, at);
       const hexLit = /^0[xX]/.test(m[0]);
       const v = Number(m[0]);
@@ -51,7 +52,7 @@ export function lex(src: string): Token[] {
       const at = i;
       while (i < src.length && /\w/.test(src[i])) i++;
       const word = src.slice(at, i);
-      if (LATER.has(word)) err(`"${word}" is not supported yet. This compiler handles int, char, void, pointers and one-dimensional arrays so far.`, at);
+      if (LATER.has(word)) err(`"${word}" is not supported yet. This compiler handles int, char, void, pointers, structs and one-dimensional arrays so far.`, at);
       push(KEYWORDS.has(word) ? "kw" : "id", word, 0, at);
       continue;
     }
