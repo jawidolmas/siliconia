@@ -23,7 +23,7 @@ export const TYPE_LABEL: Record<string, string> = {
   "find-bug-pipeline": "Find the pipeline bug",
   "configure-pipeline": "Configure the pipeline",
 };
-export const LAB_LABEL: Record<string, string> = { cpu: "CPU", cache: "Cache", ram: "RAM", pipeline: "Pipeline" };
+export const LAB_LABEL: Record<string, string> = { cpu: "CPU", cache: "Cache", ram: "RAM", pipeline: "Pipeline", debugger: "Debugger" };
 
 const FAULT_LABEL: Record<string, string> = {
   none: "No fault (healthy CPU)",
