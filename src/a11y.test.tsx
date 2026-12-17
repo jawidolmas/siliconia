@@ -16,9 +16,11 @@ import { buildDailyPlan, dayKey, dayStart, STEP_IDS } from "./daily";
 import { DailyView } from "./daily/DailyView";
 import { DEFAULT_GEOMETRY, runCache } from "./debugger/cache";
 import { compile } from "./debugger/cc";
+import { countOps } from "./debugger/counters";
 import { DebugSession } from "./debugger/session";
 import { CpuPanel } from "./debugger/ui/CpuPanel";
 import { CachePanel } from "./debugger/ui/CachePanel";
+import { CountersPanel } from "./debugger/ui/CountersPanel";
 import { DebuggerPage } from "./debugger/ui/DebuggerPage";
 import { DataPanel } from "./home/DataPanel";
 import { HomeView } from "./home/HomeView";
@@ -65,6 +67,12 @@ for (const l of LESSONS) add(`Lesson ${l.id}`, <LessonPage lesson={l} progress={
 for (const lab of labs) add(`Lab ${lab.id}`, <Workspace lab={lab} picker={null} />);
 add("Lab debugger", <DebuggerPage picker={null} />);
 add("Lab debugger cache", <CachePanel run={runCache([], 0, DEFAULT_GEOMETRY)} geometry={DEFAULT_GEOMETRY} onGeometry={noop} source={[]} />);
+add("Lab debugger counters", <CountersPanel run={countOps([], 0)} source={[]} />);
+{
+  const s = new DebugSession(compile("int main(void) { int x = 1; return x; }").program);
+  s.trace.runToEnd();
+  add("Lab debugger counters, after a run", <CountersPanel run={countOps(s.trace.records(), s.trace.length)} source={["int main(void) { int x = 1; return x; }"]} />);
+}
 add("Lab debugger CPU", <CpuPanel session={new DebugSession(compile("int main(void) { return 0; }").program)} />);
 add("Settings data panel", <DataPanel data={returning} store={defaultStore} onChanged={async () => undefined} />);
 for (const m of menu) add(`Top bar, ${m.id}`, <TopBar route={m.route} />);
