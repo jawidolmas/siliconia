@@ -4,6 +4,7 @@ import { FidelityBadge } from "../../ui-kit/FidelityBadge";
 import { shortcutFor } from "../../ui-kit/workspace/shortcuts";
 import { DEFAULT_GEOMETRY, runCache } from "../cache";
 import { compile } from "../cc";
+import { countOps } from "../counters";
 import { regName } from "../isa";
 import { DATA_BASE, HEAP_BASE, RODATA_BASE, STACK_TOP } from "../memmap";
 import { alive, lastWrite, regionAt, select, type Selection } from "../select";
@@ -11,6 +12,7 @@ import { DebugSession } from "../session";
 import { declare, type VarInfo } from "../vars";
 import { changes, format, hex, target } from "../view";
 import { CachePanel } from "./CachePanel";
+import { CountersPanel } from "./CountersPanel";
 import { CpuPanel } from "./CpuPanel";
 import { Inspect } from "./Inspect";
 import "../../ui-kit/workspace/workspace.css";
@@ -48,7 +50,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [region, setRegion] = useState("stack");
-  const [view, setView] = useState<"memory" | "cache" | "cpu">("memory");
+  const [view, setView] = useState<"memory" | "cache" | "cpu" | "counters">("memory");
   const [geometry, setGeometry] = useState(DEFAULT_GEOMETRY);
   const [picked, setPicked] = useState<Selection | null>(null);
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
@@ -78,6 +80,8 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
   const frames = m.frames();
   const cache = view === "cache" ? runCache(records, session.trace.position, geometry) : null;
   const misses = new Map(cache?.lines.map((l) => [l.line, l.misses]));
+  const ops = view === "counters" ? countOps(records, session.trace.position) : null;
+  const done = new Map(ops?.lines.map((l) => [l.line, l.instructions]));
   const lines = source.replace(/\n$/, "").split("\n");
 
   const position = session.trace.position;
@@ -119,6 +123,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
           <Badge title="Addresses and execution belong to Siliconia's model, not your computer">Simulated</Badge>
           <Button variant="quiet" aria-pressed={view === "cache"} onClick={() => setView(view === "cache" ? "memory" : "cache")}>Cache view</Button>
           <Button variant="quiet" aria-pressed={view === "cpu"} onClick={() => setView(view === "cpu" ? "memory" : "cpu")}>CPU view</Button>
+          <Button variant="quiet" aria-pressed={view === "counters"} onClick={() => setView(view === "counters" ? "memory" : "counters")}>Counters</Button>
         </div>
         {!editing && (
           <div className="ws-bar-group" role="group" aria-label="Execution controls">
@@ -146,7 +151,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
                 <ol className="dbg-src">
                   {lines.map((text, i) => (
                     <li key={i} className={[i + 1 === session.line && "dbg-now", i + 1 === wrote && "dbg-wrote"].filter(Boolean).join(" ") || undefined} aria-current={i + 1 === session.line ? "step" : undefined}>
-                      <span aria-hidden="true">{i + 1 === session.line ? "▶" : i + 1 === wrote ? "✎" : ""}</span><span>{i + 1}</span><code>{text}{!!misses.get(i + 1) && <span className="dbg-miss">✕ {misses.get(i + 1)} miss</span>}</code>
+                      <span aria-hidden="true">{i + 1 === session.line ? "▶" : i + 1 === wrote ? "✎" : ""}</span><span>{i + 1}</span><code>{text}{!!misses.get(i + 1) && <span className="dbg-miss">✕ {misses.get(i + 1)} miss</span>}{!!done.get(i + 1) && <span className="dbg-count">{done.get(i + 1)} instr.</span>}</code>
                     </li>
                   ))}
                 </ol>
@@ -160,7 +165,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
         </div>
 
         <div className="dbg-col">
-          {view === "cpu" ? <CpuPanel session={session} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
+          {view === "cpu" ? <CpuPanel session={session} /> : ops ? <CountersPanel run={ops} source={lines} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
           {picked && <Inspect session={session} selection={picked} onSelect={choose} />}
           <Panel title="Call stack">
             {[...frames.keys()].reverse().map((i) => (
