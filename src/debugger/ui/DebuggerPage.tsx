@@ -6,12 +6,15 @@ import { DEFAULT_GEOMETRY, runCache } from "../cache";
 import { compile } from "../cc";
 import { countOps } from "../counters";
 import { regName } from "../isa";
+import { REF_C_PROGRAMS } from "../programs";
+import { ExperimentsPanel } from "../../ui-kit/ExperimentsPanel";
 import { DATA_BASE, HEAP_BASE, RODATA_BASE, STACK_TOP } from "../memmap";
 import { alive, lastWrite, regionAt, select, type Selection } from "../select";
 import { DebugSession } from "../session";
 import { declare, type VarInfo } from "../vars";
 import { changes, format, hex, target } from "../view";
 import { CachePanel } from "./CachePanel";
+import { CodeEditor } from "./CodeEditor";
 import { CountersPanel } from "./CountersPanel";
 import { CpuPanel } from "./CpuPanel";
 import { Inspect } from "./Inspect";
@@ -40,12 +43,17 @@ int main(void) {
 }
 `;
 
+const BLANK = `int main(void) {
+  return 0;
+}
+`;
+
 const load = (source: string) => new DebugSession(compile(source).program);
 const MEM_TABS = [{ id: "stack", label: "Stack" }, { id: "heap", label: "Heap" }, { id: "data", label: "Globals" }, { id: "rodata", label: "Strings" }];
 const MAX_ROWS = 64;
 
 /** The cross-layer debugger's first panels. Everything shown is read from the trace and its simulated machine. */
-export function DebuggerPage({ picker }: { picker: ReactNode }) {
+export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   const [source, setSource] = useState(SAMPLE);
   const [session, setSession] = useState(() => load(SAMPLE));
   const [editing, setEditing] = useState(false);
@@ -74,8 +82,10 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
   /** Put a new program in the editor and start it, as when Compile and run is pressed. */
   const loadExample = (text: string) => {
     try { setSource(text); setSession(load(text)); setPicked(null); setEditing(false); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    catch (e) { setEditing(true); setError(e instanceof Error ? e.message : String(e)); }
   };
+  /** Start an empty program in the editor. */
+  const blank = () => { session.pause(); setSource(BLANK); setPicked(null); setError(""); setEditing(true); };
   const run = () => {
     try { setSession(load(source)); setPicked(null); setEditing(false); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -148,12 +158,19 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
 
       <div className="dbg-grid">
         <div className="dbg-col">
-          <Panel title="Source" actions={editing
-            ? <Button variant="primary" onClick={run}>Compile and run</Button>
-            : <Button onClick={() => { session.pause(); setEditing(true); }}>Edit</Button>}>
+          <Panel title="Source" actions={<>
+            <select className="k-picker" aria-label="Open an example program" value="" onChange={(e) => { const x = REF_C_PROGRAMS.find((r) => r.id === e.target.value); if (x) { session.pause(); loadExample(x.source); } }}>
+              <option value="">Examples…</option>
+              {REF_C_PROGRAMS.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+            </select>
+            <Button onClick={blank}>New</Button>
+            {editing
+              ? <Button variant="primary" onClick={run}>Compile and run</Button>
+              : <Button onClick={() => { session.pause(); setEditing(true); }}>Edit code</Button>}
+          </>}>
             {error && <p className="dbg-fault" role="alert">✕ {error}</p>}
             {editing
-              ? <textarea className="dbg-edit" aria-label="C source" spellCheck={false} value={source} onChange={(e) => setSource(e.target.value)} />
+              ? <CodeEditor value={source} onChange={setSource} />
               : (
                 <ol className="dbg-src">
                   {lines.map((text, i) => (
@@ -164,6 +181,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
                 </ol>
               )}
           </Panel>
+          <ExperimentsPanel labId="debugger" labTitle="Program" title="My programs" saveLabel="Save this program" defaults={{ lines: SAMPLE.split("\n") }} config={{ lines: source.split("\n") }} onLoad={(c) => { session.pause(); loadExample(c.lines.join("\n")); }} />
           <Panel title="Output">
             <pre className="dbg-out">{m.out || "No output yet."}</pre>
             {m.fault && <p className="dbg-fault" role="alert">✕ {m.fault.message}</p>}
