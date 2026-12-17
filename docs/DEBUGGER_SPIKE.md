@@ -184,7 +184,7 @@ the reference programs avoid printing a pointer's size.
 
 ## First panels
 
-`#/lab/debugger` shows source, call stack and variables, memory, registers and the heap table. `session.ts` steps the
+`#/debugger` shows source, call stack and variables, memory, registers and the heap table. `session.ts` steps the
 trace by source line or instruction; selecting a variable, heap block or memory word follows it (`select.ts`): its bytes,
 the line that wrote it last, a jump to that moment, and its pointers. Storage that has gone is said to be gone, and `view.ts` turns machine state into panel rows. Panels never recompute execution.
 
@@ -220,7 +220,7 @@ Limits: the counts say nothing about time or about the cache. Peak stack include
 the guard space and padding the compiler adds to frames, so it is larger than gcc's.
 
 **Input-size sweep.** `sweep.ts` runs the program again at several sizes of one global `int` and compares the counters of
-each run. `#/lab/debugger`, Sweep. The size is the starting value of the global, written into the loaded program's data
+each run. `#/debugger`, Sweep. The size is the starting value of the global, written into the loaded program's data
 image, so nothing is recompiled and each run is exactly the program the student wrote. A test confirms that a run gives the
 same counts as compiling the source with that number in it. Only globals can be swept (a local `int n = 100;` has no
 fixed place); the panel says so, and offers five examples with a global `N`: add up N numbers, count all pairs, halve N,
