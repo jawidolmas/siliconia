@@ -31,7 +31,7 @@ export interface HomeInput {
   data: ProgressData;
 }
 
-const LAB_NAME: Record<LabId, string> = { cpu: "CPU", cache: "Cache", ram: "RAM", pipeline: "Pipeline" };
+const LAB_NAME: Record<LabId, string> = { cpu: "CPU", cache: "Cache", ram: "RAM", pipeline: "Pipeline", debugger: "Debugger" };
 const FIRST_LAB: LabId = "cpu";
 
 export function buildHomeActions({ concepts, catalog, lessons, data }: HomeInput): HomeActions {
