@@ -10,7 +10,7 @@ describe("routes", () => {
 
   it("round-trips every page", () => {
     const routes: Route[] = [
-      { page: "home" }, { page: "daily" }, { page: "settings" },
+      { page: "home" }, { page: "daily" }, { page: "settings" }, { page: "debugger" },
       { page: "lab", labId: null }, { page: "lab", labId: "cpu" },
       { page: "learn", lessonId: null }, { page: "learn", lessonId: "loads-and-stores" },
       { page: "practice", challengeId: null }, { page: "practice", challengeId: "predict-sum-loop" },
@@ -23,6 +23,7 @@ describe("routes", () => {
     expect(hashFor({ page: "practice", challengeId: "12" })).toBe("#/practice/12");
   });
 
+  it("sends the old debugger address to its own page", () => expect(parseHash("#/lab/debugger")).toEqual({ page: "debugger" }));
   it("keeps the old #app address working", () => expect(parseHash("#app")).toEqual({ page: "home" }));
   it("sends unknown addresses to Home", () => expect(parseHash("#/nowhere/at/all")).toEqual({ page: "home" }));
   it("ignores extra path parts and survives bad encoding", () => {
@@ -33,7 +34,7 @@ describe("routes", () => {
 });
 
 describe("menu", () => {
-  it("has exactly Home, Lab, Learn, Practice", () => expect(menu.map((m) => m.title)).toEqual(["Home", "Lab", "Learn", "Practice"]));
+  it("has exactly Home, Lab, Learn, Practice, Debugger", () => expect(menu.map((m) => m.title)).toEqual(["Home", "Lab", "Learn", "Practice", "Debugger"]));
   it("lights Home for the daily loop and nothing for settings", () => {
     expect(activeMenu({ page: "daily" })).toBe("home");
     expect(activeMenu({ page: "settings" })).toBeNull();
