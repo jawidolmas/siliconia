@@ -13,7 +13,8 @@ export interface CompileResult {
 
 /** Compile a C-subset program to RV32IM. Throws CompileError (bad C) or AsmError (a limit such as branch range). */
 export function compile(source: string): CompileResult {
-  const unit = parse(source);
+  // The built-ins need no headers. Blank the include lines, so pasted programs work and line numbers stay.
+  const unit = parse(source.replace(/^[ \t]*#[ \t]*include\b.*$/gm, ""));
   const gen = new CodeGen(unit);
   const asm = gen.generate();
   const program = assemble(asm);
