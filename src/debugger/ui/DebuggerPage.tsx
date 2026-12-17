@@ -15,6 +15,7 @@ import { CachePanel } from "./CachePanel";
 import { CountersPanel } from "./CountersPanel";
 import { CpuPanel } from "./CpuPanel";
 import { Inspect } from "./Inspect";
+import { SweepPanel } from "./SweepPanel";
 import "../../ui-kit/workspace/workspace.css";
 import "./debugger.css";
 
@@ -50,7 +51,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [region, setRegion] = useState("stack");
-  const [view, setView] = useState<"memory" | "cache" | "cpu" | "counters">("memory");
+  const [view, setView] = useState<"memory" | "cache" | "cpu" | "counters" | "sweep">("memory");
   const [geometry, setGeometry] = useState(DEFAULT_GEOMETRY);
   const [picked, setPicked] = useState<Selection | null>(null);
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
@@ -70,6 +71,11 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [session, editing]);
 
+  /** Put a new program in the editor and start it, as when Compile and run is pressed. */
+  const loadExample = (text: string) => {
+    try { setSource(text); setSession(load(text)); setPicked(null); setEditing(false); setError(""); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
   const run = () => {
     try { setSession(load(source)); setPicked(null); setEditing(false); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -124,6 +130,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
           <Button variant="quiet" aria-pressed={view === "cache"} onClick={() => setView(view === "cache" ? "memory" : "cache")}>Cache view</Button>
           <Button variant="quiet" aria-pressed={view === "cpu"} onClick={() => setView(view === "cpu" ? "memory" : "cpu")}>CPU view</Button>
           <Button variant="quiet" aria-pressed={view === "counters"} onClick={() => setView(view === "counters" ? "memory" : "counters")}>Counters</Button>
+          <Button variant="quiet" aria-pressed={view === "sweep"} onClick={() => setView(view === "sweep" ? "memory" : "sweep")}>Sweep</Button>
         </div>
         {!editing && (
           <div className="ws-bar-group" role="group" aria-label="Execution controls">
@@ -165,7 +172,7 @@ export function DebuggerPage({ picker }: { picker: ReactNode }) {
         </div>
 
         <div className="dbg-col">
-          {view === "cpu" ? <CpuPanel session={session} /> : ops ? <CountersPanel run={ops} source={lines} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
+          {view === "cpu" ? <CpuPanel session={session} /> : view === "sweep" ? <SweepPanel program={session.program} onExample={loadExample} /> : ops ? <CountersPanel run={ops} source={lines} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
           {picked && <Inspect session={session} selection={picked} onSelect={choose} />}
           <Panel title="Call stack">
             {[...frames.keys()].reverse().map((i) => (
