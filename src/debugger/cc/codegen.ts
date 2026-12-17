@@ -690,6 +690,7 @@ export class CodeGen {
         return UINT;
       }
       case "call": {
+        if ((e.name === "printf" || e.name === "puts") && !this.sigs.has(e.name)) return this.print(e);
         const b = Object.hasOwn(BUILTINS, e.name) ? BUILTINS[e.name] : null;
         const sig: Sig | undefined = b ?? this.sigs.get(e.name);
         if (!sig) this.err(e.line, `Function "${e.name}" is not defined`);
@@ -707,5 +708,34 @@ export class CodeGen {
         return sig.ret;
       }
     }
+  }
+
+  /** printf and puts, rewritten at compile time into the simpler built-ins. The format must be written in the call. */
+  private print(e: Extract<Expr, { k: "call" }>): Type {
+    const line = e.line;
+    const call = (name: string, a: Expr) => { this.expr({ k: "call", name, args: [a], line }); };
+    const text = (s: string) => { if (s) call("print_str", { k: "str", s, line }); };
+    const [format, ...args] = e.args;
+    if (e.name === "puts") {
+      if (!format || args.length) this.err(line, `"puts" takes 1 argument`);
+      call("print_str", format);
+      call("putchar", { k: "num", v: 10, line });
+      return VOID;
+    }
+    if (!format || format.k !== "str") this.err(line, `"printf" needs its format written as a string, for example printf("%d", x)`);
+    const to: Record<string, string> = { d: "print_int", i: "print_int", u: "print_uint", c: "putchar", s: "print_str" };
+    let plain = "", used = 0;
+    for (let i = 0; i < format.s.length; i++) {
+      if (format.s[i] !== "%") { plain += format.s[i]; continue; }
+      const spec = format.s[++i] ?? "";
+      if (spec === "%") { plain += "%"; continue; }
+      if (!Object.hasOwn(to, spec)) this.err(line, `"printf" here supports %d, %i, %u, %c, %s and %%, not "%${spec}"`);
+      if (used >= args.length) this.err(line, `"printf" has more % places than values`);
+      text(plain); plain = "";
+      call(to[spec], args[used++]);
+    }
+    text(plain);
+    if (used < args.length) this.err(line, `"printf" has more values than % places`);
+    return VOID;
   }
 }
