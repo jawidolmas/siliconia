@@ -7,7 +7,11 @@
 .dbg-src { margin: 0; padding: 0; list-style: none; overflow-x: auto; }
 .dbg-src li { display: grid; grid-template-columns: 2ch 3ch max-content; gap: var(--space-2); white-space: pre; }
 .dbg-src li.dbg-now { background: var(--mint-tint); font-weight: var(--weight-strong); }
-.dbg-edit { width: 100%; min-height: 60vh; box-sizing: border-box; font-size: var(--text-sm); }
+.dbg-editor { display: flex; height: 60vh; border: 1px solid var(--border-strong); border-radius: var(--radius-control); overflow: hidden; }
+.dbg-gutter { box-sizing: border-box; min-width: 4ch; margin: 0; padding: var(--space-2) var(--space-2) var(--space-6); overflow: hidden; text-align: right; color: var(--muted); background: var(--wash); font: var(--text-sm)/1.5 var(--font-mono); user-select: none; }
+.dbg-edit { flex: 1; min-width: 0; box-sizing: border-box; margin: 0; padding: var(--space-2); border: 0; resize: none; white-space: pre; tab-size: 2; color: var(--ink); background: var(--surface); font-size: var(--text-sm); line-height: 1.5; }
+.dbg-edit:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.dbg-edit-help { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-xs); }
 .dbg-out { margin: 0; white-space: pre-wrap; }
 .dbg-fault { color: var(--danger); }
 .dbg-src li.dbg-wrote { text-decoration: underline; }
@@ -25,3 +29,5 @@
   .dbg-grid { grid-template-columns: minmax(0, 1fr); }
   .dbg-col { overflow: visible; }
 }
+.dbg .k-panel-head { flex-wrap: wrap; }
+.dbg .k-panel-head select.k-picker { width: auto; min-width: 0; max-width: 16rem; }
