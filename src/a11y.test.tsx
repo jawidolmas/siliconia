@@ -17,10 +17,12 @@ import { DailyView } from "./daily/DailyView";
 import { DEFAULT_GEOMETRY, runCache } from "./debugger/cache";
 import { compile } from "./debugger/cc";
 import { countOps } from "./debugger/counters";
+import { runSize, sweepInputs, SWEEP_EXAMPLES } from "./debugger/sweep";
 import { DebugSession } from "./debugger/session";
 import { CpuPanel } from "./debugger/ui/CpuPanel";
 import { CachePanel } from "./debugger/ui/CachePanel";
 import { CountersPanel } from "./debugger/ui/CountersPanel";
+import { SweepPanel, SweepResults } from "./debugger/ui/SweepPanel";
 import { DebuggerPage } from "./debugger/ui/DebuggerPage";
 import { DataPanel } from "./home/DataPanel";
 import { HomeView } from "./home/HomeView";
@@ -72,6 +74,14 @@ add("Lab debugger counters", <CountersPanel run={countOps([], 0)} source={[]} />
   const s = new DebugSession(compile("int main(void) { int x = 1; return x; }").program);
   s.trace.runToEnd();
   add("Lab debugger counters, after a run", <CountersPanel run={countOps(s.trace.records(), s.trace.length)} source={["int main(void) { int x = 1; return x; }"]} />);
+}
+add("Lab debugger sweep", <SweepPanel program={compile("int N = 100;\nint main(void) { return N; }").program} onExample={noop} />);
+add("Lab debugger sweep, no input", <SweepPanel program={compile("int main(void) { return 0; }").program} onExample={noop} />);
+{
+  const p = compile(SWEEP_EXAMPLES[0].source).program, input = sweepInputs(p)[0];
+  const ok = [100, 200, 400].map((n) => runSize(p, input, n));
+  add("Lab debugger sweep results", <SweepResults input="N" points={ok} />);
+  add("Lab debugger sweep results, one run stopped", <SweepResults input="N" points={[...ok, runSize(p, input, 800, 500)]} />);
 }
 add("Lab debugger CPU", <CpuPanel session={new DebugSession(compile("int main(void) { return 0; }").program)} />);
 add("Settings data panel", <DataPanel data={returning} store={defaultStore} onChanged={async () => undefined} />);
