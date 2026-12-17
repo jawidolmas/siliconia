@@ -6,5 +6,5 @@
 .topbar-link[aria-current="page"] { color: var(--ink); font-weight: var(--weight-strong); border-bottom-color: var(--ink); }
 .topbar a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: var(--radius-control); }
 .topbar-gear { margin-left: auto; padding: 0 var(--space-2); font-size: var(--text-md); }
-@media (max-width: 520px) { .topbar { gap: var(--space-2); padding: 0 var(--space-2); } .topbar-link { padding: 0 var(--space-2); } .topbar-brand { margin-right: 0; font-size: var(--text-sm); } }
+@media (max-width: 520px) { .topbar { gap: var(--space-2); padding: 0 var(--space-2); } .topbar-nav { gap: 0; overflow-x: auto; } .topbar-link { padding: 0 var(--space-1); } .topbar-brand { margin-right: 0; font-size: var(--text-sm); } }
 @media (prefers-reduced-motion: reduce) { .topbar-link { transition: none; } }
