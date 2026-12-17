@@ -9,7 +9,8 @@ import { Home } from "../home/Home";
 import { trackSession } from "../instrument";
 import { defaultStore } from "../progress";
 import { Landing } from "../landing/Landing";
-import { DEBUGGER_ID, LabPage } from "./LabPage";
+import { LabPage } from "./LabPage";
+import { DebuggerPage } from "../debugger/ui/DebuggerPage";
 import { Settings } from "./Settings";
 import { TopBar } from "./TopBar";
 import { pageTitle } from "./nav";
@@ -33,7 +34,8 @@ export function App() {
   const place = route.page === "learn" ? `learn/${route.lessonId}` : route.page === "practice" ? `practice/${route.challengeId}` : route.page;
   useEffect(() => { main.current?.scrollTo(0, 0); }, [place]);
 
-  const goLab = (id: string) => navigate({ page: "lab", labId: known([...labs, { id: DEBUGGER_ID }], id) });
+  // Challenges and lessons name the debugger as their lab, but it has its own page.
+  const goLab = (id: string) => navigate(id === "debugger" ? { page: "debugger" } : { page: "lab", labId: known(labs, id) });
   const goChallenge = (id: string) => navigate({ page: "practice", challengeId: id });
   const goLesson = (id: string) => navigate({ page: "learn", lessonId: id });
 
@@ -49,6 +51,8 @@ export function App() {
           <DailyLoop onOpenLab={goLab} onOpenChallenge={goChallenge} onOpenLesson={goLesson} />
         ) : route.page === "lab" ? (
           <LabPage labId={route.labId} onSelect={goLab} />
+        ) : route.page === "debugger" ? (
+          <DebuggerPage />
         ) : route.page === "learn" ? (
           <Academy openId={known(LESSONS, route.lessonId)} onOpen={(id) => navigate({ page: "learn", lessonId: id })} onOpenLab={goLab} onOpenChallenge={goChallenge} />
         ) : route.page === "practice" ? (
