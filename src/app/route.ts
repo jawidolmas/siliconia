@@ -5,6 +5,7 @@ export type Route =
   | { page: "home" }
   | { page: "daily" }
   | { page: "settings" }
+  | { page: "debugger" }
   | { page: "lab"; labId: string | null }
   | { page: "learn"; lessonId: string | null }
   | { page: "practice"; challengeId: string | null };
@@ -22,7 +23,9 @@ export function parseHash(hash: string): Route {
     case "home": case "app": return { page: "home" }; // "#app" was the old address of the app
     case "daily": return { page: "daily" };
     case "settings": return { page: "settings" };
-    case "lab": return { page: "lab", labId: seg(id) };
+    case "debugger": return { page: "debugger" };
+    // The debugger used to be listed under Lab; old links still work.
+    case "lab": return id === "debugger" ? { page: "debugger" } : { page: "lab", labId: seg(id) };
     case "learn": return { page: "learn", lessonId: seg(id) };
     case "practice": return { page: "practice", challengeId: seg(id) };
     default: return { page: "home" };
