@@ -10,12 +10,15 @@ interface Props<C> {
   /** Called with a checked config. The lab should apply it and reset its controls. */
   onLoad: (c: C) => void;
   store?: ProgressStore;
+  /** Wording for places that save something other than a lab setup. */
+  title?: string;
+  saveLabel?: string;
   /** `menu` shows the contents without the collapsible box, for use inside a popover. */
   variant?: "box" | "menu";
 }
 
 /** Save the lab's current configuration under a name and load it again later. Stored in this browser only. */
-export function ExperimentsPanel<C>({ labId, labTitle, defaults, config, onLoad, store = defaultStore, variant = "box" }: Props<C>) {
+export function ExperimentsPanel<C>({ labId, labTitle, defaults, config, onLoad, store = defaultStore, variant = "box", title = "Saved experiments", saveLabel = "Save current setup" }: Props<C>) {
   const [all, setAll] = useState<Experiment[]>([]);
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
@@ -38,10 +41,10 @@ export function ExperimentsPanel<C>({ labId, labTitle, defaults, config, onLoad,
   const body = (
     <>
       <div className="save-row">
-        <input type="text" value={name} maxLength={MAX_EXPERIMENT_NAME} placeholder="Name this setup" aria-label="Experiment name" onChange={(e) => setName(e.target.value)} />
-        <button onClick={save}>Save current setup</button>
+        <input type="text" value={name} maxLength={MAX_EXPERIMENT_NAME} placeholder="Name it" aria-label="Name" onChange={(e) => setName(e.target.value)} />
+        <button onClick={save}>{saveLabel}</button>
       </div>
-      <p className="hint">Saves the setup you last applied ({all.length} of {MAX_EXPERIMENTS} used). Kept in this browser only.</p>
+      <p className="hint">Saved in all labs: ({all.length} of {MAX_EXPERIMENTS} used). Kept in this browser only.</p>
       {message && <p className="message" role="alert">{message}</p>}
       {mine.length > 0 && (
         <ul>
@@ -58,5 +61,5 @@ export function ExperimentsPanel<C>({ labId, labTitle, defaults, config, onLoad,
   );
   return variant === "menu"
     ? <div className="experiments experiments-menu">{body}</div>
-    : <details className="panel experiments"><summary>Saved experiments ({mine.length})</summary>{body}</details>;
+    : <details className="panel experiments"><summary>{title} ({mine.length})</summary>{body}</details>;
 }
