@@ -1,5 +1,6 @@
 export { assemble, AsmError, type AsmLine, type Program } from "./asm";
 export { compile, CompileError, type CompileResult } from "./cc";
+export { countOps, type LineOps, type OpCounts, type OpRun } from "./counters";
 export type { DebugEvent, Provenance } from "./events";
 export { decode, disasm, encode, regName, type Instr } from "./isa";
 export { Machine, alu, DEFAULT_MAX_STEPS, type Access, type Block, type BulkChange, type Fault, type FaultKind, type FrameDelta, type HeapDelta, type MachineOptions, type MemChange, type RegChange, type StepRecord } from "./machine";
