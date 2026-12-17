@@ -16,6 +16,7 @@
 .dbg-inspect p { margin: 0; }
 .dbg-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .dbg-miss { margin-left: var(--space-3); color: var(--danger); font-size: var(--text-xs); }
+.dbg-count { margin-left: var(--space-3); color: var(--muted); font-size: var(--text-xs); }
 .dbg .canvas-svg { width: 100%; height: auto; }
 .dbg-new { background: var(--mint-tint); text-decoration: underline; }
 .dbg-frame h4 { margin: var(--space-2) 0; }
