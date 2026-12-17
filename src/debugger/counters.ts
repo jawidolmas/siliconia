@@ -109,6 +109,13 @@ class Tally {
   }
 }
 
+/** Adds up records one at a time, for runs too long to keep every record (the input-size sweep). */
+export class RunningCounts {
+  private t = new Tally();
+  add(r: StepRecord): void { this.t.add(r); }
+  get totals(): OpCounts { return { ...this.t.c }; }
+}
+
 interface Cache { tally: Tally; n: number; marks: Tally[] }
 /** Records only ever grow, so what was added up for them stays true. One cache per record list. */
 const caches = new WeakMap<readonly StepRecord[], Cache>();
