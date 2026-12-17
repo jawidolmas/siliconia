@@ -4,7 +4,7 @@ import { challengesPassed, type Lesson, type LessonStatus } from "../lessons";
 /** Pure view logic for the Learn page. No React here, so it can be tested without a browser. */
 
 /** A lesson belongs to the topic of the first lab it sends the learner to. */
-export const TOPIC_BY_LAB: Record<LabId, string> = { cpu: "The CPU", cache: "Memory and cache", ram: "Memory", pipeline: "Pipelining" };
+export const TOPIC_BY_LAB: Record<LabId, string> = { cpu: "The CPU", cache: "Memory and cache", ram: "Memory", pipeline: "Pipelining", debugger: "Pointers and memory" };
 export const OTHER_TOPIC = "More lessons";
 
 export const topicOf = (l: Lesson): string => {
