@@ -19,6 +19,7 @@ import { CountersPanel } from "./CountersPanel";
 import { CpuPanel } from "./CpuPanel";
 import { Inspect } from "./Inspect";
 import { SweepPanel } from "./SweepPanel";
+import { TimelineStrip } from "./TimelineStrip";
 import "../../ui-kit/workspace/workspace.css";
 import "./debugger.css";
 
@@ -48,7 +49,8 @@ const BLANK = `int main(void) {
 }
 `;
 
-const load = (source: string) => new DebugSession(compile(source).program);
+/** Compiles, then runs the whole program once so the timeline knows how long the run is, and comes back to the start. */
+const load = (source: string) => { const s = new DebugSession(compile(source).program); s.recordAll(); return s; };
 const MEM_TABS = [{ id: "stack", label: "Stack" }, { id: "heap", label: "Heap" }, { id: "data", label: "Globals" }, { id: "rodata", label: "Strings" }];
 const MAX_ROWS = 64;
 
@@ -155,6 +157,8 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
           </div>
         )}
       </div>
+
+      {!editing && <TimelineStrip session={session} />}
 
       <div className="dbg-grid">
         <div className="dbg-col">
