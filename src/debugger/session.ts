@@ -26,6 +26,10 @@ export class DebugSession {
   lineAt(pc: number): number | null { return this.program.srcLines[(pc - CODE_BASE) >> 2] ?? null; }
   /** The C line about to run (or the faulting line). */
   get line(): number | null { return this.lineAt(this.trace.machine.pc); }
+  /** The position the run starts at: the first statement of main. The timeline begins here. */
+  get start(): number { return this.home; }
+  /** Steps recorded so far. After `recordAll` this is the whole run. */
+  get length(): number { return this.trace.length; }
   get canBack(): boolean { return this.trace.position > this.home; }
   get canStep(): boolean { return !this.trace.atEnd; }
 
@@ -61,6 +65,15 @@ export class DebugSession {
   nextInstr = () => this.move(() => { this.trace.forward(); });
   prevInstr = () => this.move(() => { if (this.canBack) this.trace.back(); });
   reset = () => { this.pause(); this.move(() => this.trace.seek(this.home)); this.span = [this.home, this.home]; };
+
+  /** Runs the program to its end once and comes back to where it was, so the timeline knows how long the whole run is. */
+  recordAll(): void {
+    const at = this.trace.position;
+    this.trace.runToEnd();
+    this.trace.seek(at);
+    this.span = [at, at];
+    this.emit();
+  }
 
   /** Jump to the state after `n` steps and highlight what the last of them did. */
   seek(n: number): void {
