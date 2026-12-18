@@ -1,6 +1,6 @@
 /* Debugger panels. Each column scrolls by itself on a wide screen; on a narrow one the page scrolls. */
-.dbg { height: calc(100dvh - var(--topbar-height)); display: grid; grid-template-rows: auto minmax(0, 1fr); font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
-.dbg-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) minmax(0, 3fr); gap: var(--space-3); padding: var(--space-3); min-height: 0; }
+.dbg { height: calc(100dvh - var(--topbar-height)); display: flex; flex-direction: column; font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
+.dbg-grid { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) minmax(0, 3fr); gap: var(--space-3); padding: var(--space-3); min-height: 0; }
 .dbg-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; overflow: auto; }
 .dbg-col > * { flex: none; }
 .dbg code, .dbg-out, .dbg-edit { font-family: var(--font-mono); }
@@ -31,3 +31,18 @@
 }
 .dbg .k-panel-head { flex-wrap: wrap; }
 .dbg .k-panel-head select.k-picker { width: auto; min-width: 0; max-width: 16rem; }
+
+/* Timeline strip: the whole run on one slider, with markers for heap calls, faults and the exit. */
+.dbg-time { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); background: var(--surface); }
+.dbg-time-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dbg-time-read { font-family: var(--font-mono); }
+.dbg-time-legend { margin: 0; color: var(--muted); font-size: var(--text-xs); }
+.dbg-plot { position: relative; margin: 0 var(--space-3); }
+.dbg-track { position: relative; height: calc(var(--control-height) * 2); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--wash); cursor: pointer; touch-action: none; overflow: hidden; }
+.dbg-track svg { display: block; width: 100%; height: 100%; }
+.dbg-depth { fill: var(--mint-tint); stroke: var(--brand); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.dbg-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); transform: translateX(-50%); pointer-events: none; }
+.dbg-marks { position: absolute; top: 0; left: 0; right: 0; height: 0; pointer-events: none; }
+.dbg-mk { position: absolute; top: var(--space-1); min-width: var(--target-min); min-height: var(--target-min); padding: 0; border: 1px solid var(--ink); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font: var(--text-xs)/1 var(--font-sans); transform: translateX(-50%); cursor: pointer; pointer-events: auto; }
+.dbg-mk-low { top: calc(var(--target-min) + var(--space-2)); }
+.dbg-mk-fault { z-index: 1; color: var(--danger); border-color: var(--danger); background: var(--danger-tint); }
