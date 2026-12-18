@@ -7,5 +7,6 @@ export { Machine, alu, DEFAULT_MAX_STEPS, type Access, type Block, type BulkChan
 export { ARRAY_GUARD, CODE_BASE, DATA_BASE, HEAP_BASE, HEAP_LIMIT, HEAP_REDZONE, STACK_LIMIT, STACK_TOP, regionOf, type Region } from "./memmap";
 export { REF_C_PROGRAMS, type RefCProgram } from "./programs";
 export { estimate, estimateSweep, runSize, sweepInputs, withInput, SWEEP_EXAMPLES, SWEEP_MAX_STEPS, SWEEP_METRICS, SWEEP_SIZES, type Estimate, type MetricEstimate, type Shape, type SweepInput, type SweepPoint } from "./sweep";
+export { bucketMarks, depthAt, depthSteps, marks, neighbour, positionAt, sliderMove, MARK_PRIORITY, NOTABLE, type Bucket, type DepthPoint, type Mark, type MarkKind } from "./timeline";
 export { Trace } from "./trace";
 export { addressOf, declare, type DebugInfo, type Frame, type FuncInfo, type Place, type VarInfo } from "./vars";
