@@ -1,6 +1,6 @@
 /* Debugger panels. Each column scrolls by itself on a wide screen; on a narrow one the page scrolls. */
 .dbg { height: calc(100dvh - var(--topbar-height)); display: flex; flex-direction: column; font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
-.dbg-grid { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) minmax(0, 3fr); gap: var(--space-3); padding: var(--space-3); min-height: 0; }
+.dbg-grid { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) minmax(0, 4fr); gap: var(--space-3); padding: var(--space-3); min-height: 0; }
 .dbg-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; overflow: auto; }
 .dbg-col > * { flex: none; }
 .dbg code, .dbg-out, .dbg-edit { font-family: var(--font-mono); }
@@ -46,3 +46,22 @@
 .dbg-mk { position: absolute; top: var(--space-1); min-width: var(--target-min); min-height: var(--target-min); padding: 0; border: 1px solid var(--ink); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font: var(--text-xs)/1 var(--font-sans); transform: translateX(-50%); cursor: pointer; pointer-events: auto; }
 .dbg-mk-low { top: calc(var(--target-min) + var(--space-2)); }
 .dbg-mk-fault { z-index: 1; color: var(--danger); border-color: var(--danger); background: var(--danger-tint); }
+
+/* Line story: one column for what a line did. Hovering a row marks the same register, bytes and instruction elsewhere. */
+.dbg-hot { background: var(--mint-tint); box-shadow: 0 0 0 2px var(--brand); border-radius: var(--radius-control); }
+.dbg-lineno { min-height: var(--target-min); min-width: var(--target-min); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: right; text-decoration: underline dotted; cursor: pointer; }
+.dbg-lineno[aria-pressed="true"] { font-weight: var(--weight-strong); text-decoration: underline; }
+.dbg-story { margin: 0; padding: 0; list-style: none; max-height: 28rem; overflow: auto; border-top: 1px solid var(--border); }
+.dbg-story li { border-bottom: 1px solid var(--border); }
+.dbg-story-row { display: grid; grid-template-columns: 2ch minmax(0, 1fr); gap: var(--space-1) var(--space-2); width: 100%; min-height: var(--target-min); padding: var(--space-1) var(--space-2); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dbg-story-row:hover, .dbg-story-row:focus-visible { background: var(--wash); }
+.dbg-story-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.dbg-story-row > :nth-child(2) { overflow-wrap: anywhere; }
+.dbg-story-fx { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.dbg-chip { padding: 0 var(--space-1); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.dbg-chip-miss, .dbg-chip-fault { color: var(--danger); border-color: var(--danger); background: var(--danger-tint); }
+.dbg-story-now { background: var(--mint-tint); font-weight: var(--weight-strong); }
+.dbg-story-later { color: var(--muted); }
+.dbg-story-tag { font-size: var(--text-xs); }
+.dbg-story-sum, .dbg-story-note { margin: 0; }
+.dbg-story-note { color: var(--muted); font-size: var(--text-xs); }
