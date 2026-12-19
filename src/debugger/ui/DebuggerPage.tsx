@@ -1,9 +1,10 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Badge, Button, Panel, Table, Tabs } from "../../ui-kit";
 import { FidelityBadge } from "../../ui-kit/FidelityBadge";
 import { shortcutFor } from "../../ui-kit/workspace/shortcuts";
-import { DEFAULT_GEOMETRY, runCache } from "../cache";
+import { CacheOutcomes, DEFAULT_GEOMETRY, runCache } from "../cache";
 import { compile } from "../cc";
+import { sizeOf } from "../cc/types";
 import { countOps } from "../counters";
 import { regName } from "../isa";
 import { REF_C_PROGRAMS } from "../programs";
@@ -11,6 +12,7 @@ import { ExperimentsPanel } from "../../ui-kit/ExperimentsPanel";
 import { DATA_BASE, HEAP_BASE, RODATA_BASE, STACK_TOP } from "../memmap";
 import { alive, lastWrite, regionAt, select, type Selection } from "../select";
 import { DebugSession } from "../session";
+import { hotBytes, hotReg, type Hover } from "../story";
 import { declare, type VarInfo } from "../vars";
 import { changes, format, hex, target } from "../view";
 import { CachePanel } from "./CachePanel";
@@ -18,6 +20,7 @@ import { CodeEditor } from "./CodeEditor";
 import { CountersPanel } from "./CountersPanel";
 import { CpuPanel } from "./CpuPanel";
 import { Inspect } from "./Inspect";
+import { StoryPanel } from "./StoryPanel";
 import { SweepPanel } from "./SweepPanel";
 import { TimelineStrip } from "./TimelineStrip";
 import "../../ui-kit/workspace/workspace.css";
@@ -53,6 +56,7 @@ const BLANK = `int main(void) {
 const load = (source: string) => { const s = new DebugSession(compile(source).program); s.recordAll(); return s; };
 const MEM_TABS = [{ id: "stack", label: "Stack" }, { id: "heap", label: "Heap" }, { id: "data", label: "Globals" }, { id: "rodata", label: "Strings" }];
 const MAX_ROWS = 64;
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ") || undefined;
 
 /** The cross-layer debugger's first panels. Everything shown is read from the trace and its simulated machine. */
 export function DebuggerPage({ picker }: { picker?: ReactNode }) {
@@ -64,8 +68,13 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   const [view, setView] = useState<"memory" | "cache" | "cpu" | "counters" | "sweep">("memory");
   const [geometry, setGeometry] = useState(DEFAULT_GEOMETRY);
   const [picked, setPicked] = useState<Selection | null>(null);
+  const [storyLine, setStoryLine] = useState<number | null>(null);
+  const [hover, setHover] = useState<Hover | null>(null);
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   useEffect(() => () => session.pause(), [session]);
+  const at = session.trace.position;
+  // A row that is replaced under the pointer never says it was left, so the mark is cleared whenever the state moves.
+  useEffect(() => setHover(null), [session, at]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -83,13 +92,13 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
 
   /** Put a new program in the editor and start it, as when Compile and run is pressed. */
   const loadExample = (text: string) => {
-    try { setSource(text); setSession(load(text)); setPicked(null); setEditing(false); setError(""); }
+    try { setSource(text); setSession(load(text)); setPicked(null); setStoryLine(null); setEditing(false); setError(""); }
     catch (e) { setEditing(true); setError(e instanceof Error ? e.message : String(e)); }
   };
   /** Start an empty program in the editor. */
-  const blank = () => { session.pause(); setSource(BLANK); setPicked(null); setError(""); setEditing(true); };
+  const blank = () => { session.pause(); setSource(BLANK); setPicked(null); setStoryLine(null); setError(""); setEditing(true); };
   const run = () => {
-    try { setSession(load(source)); setPicked(null); setEditing(false); setError(""); }
+    try { setSession(load(source)); setPicked(null); setStoryLine(null); setEditing(false); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
@@ -98,6 +107,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   const frames = m.frames();
   const cache = view === "cache" ? runCache(records, session.trace.position, geometry) : null;
   const misses = new Map(cache?.lines.map((l) => [l.line, l.misses]));
+  const outcomes = useMemo(() => new CacheOutcomes(geometry), [session, geometry]);
   const ops = view === "counters" ? countOps(records, session.trace.position) : null;
   const done = new Map(ops?.lines.map((l) => [l.line, l.instructions]));
   const lines = source.replace(/\n$/, "").split("\n");
@@ -115,8 +125,8 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
 
   const vars = (list: { info: VarInfo; addr: number }[]) => (
     <Table caption="Variables" rows={list} rowKey={(v) => `${v.addr}-${v.info.name}`} columns={[
-      { key: "n", header: "Variable", render: (v) => <button type="button" className="dbg-link" onClick={() => pick(v.info.name, v.addr, v.info.type)}><code>{declare(v.info)}</code></button> },
-      { key: "v", header: "Value", render: (v) => <code className={changed.touched(v.addr, 4) ? "dbg-new" : undefined}>{format(m, v.addr, v.info.type)}</code> },
+      { key: "n", header: "Variable", render: (v) => <button type="button" className="dbg-link" onClick={() => pick(v.info.name, v.addr, v.info.type)}><code className={cx(hotBytes(hover, v.addr, sizeOf(v.info.type)) && "dbg-hot")}>{declare(v.info)}</code></button> },
+      { key: "v", header: "Value", render: (v) => <code className={cx(changed.touched(v.addr, 4) && "dbg-new", hotBytes(hover, v.addr, sizeOf(v.info.type)) && "dbg-hot")}>{format(m, v.addr, v.info.type)}</code> },
       { key: "a", header: "Address", render: (v) => <code>{hex(v.addr)}</code>, hideNarrow: true },
     ]} />
   );
@@ -179,7 +189,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
                 <ol className="dbg-src">
                   {lines.map((text, i) => (
                     <li key={i} className={[i + 1 === session.line && "dbg-now", i + 1 === wrote && "dbg-wrote"].filter(Boolean).join(" ") || undefined} aria-current={i + 1 === session.line ? "step" : undefined}>
-                      <span aria-hidden="true">{i + 1 === session.line ? "▶" : i + 1 === wrote ? "✎" : ""}</span><span>{i + 1}</span><code>{text}{!!misses.get(i + 1) && <span className="dbg-miss">✕ {misses.get(i + 1)} miss</span>}{!!done.get(i + 1) && <span className="dbg-count">{done.get(i + 1)} instr.</span>}</code>
+                      <span aria-hidden="true">{i + 1 === session.line ? "▶" : i + 1 === wrote ? "✎" : ""}</span><span><button type="button" className="dbg-lineno" aria-pressed={storyLine === i + 1} aria-label={`Line story for line ${i + 1}`} title="Show what this line did" onClick={() => setStoryLine(storyLine === i + 1 ? null : i + 1)}>{i + 1}</button></span><code>{text}{!!misses.get(i + 1) && <span className="dbg-miss">✕ {misses.get(i + 1)} miss</span>}{!!done.get(i + 1) && <span className="dbg-count">{done.get(i + 1)} instr.</span>}</code>
                     </li>
                   ))}
                 </ol>
@@ -194,7 +204,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
         </div>
 
         <div className="dbg-col">
-          {view === "cpu" ? <CpuPanel session={session} /> : view === "sweep" ? <SweepPanel program={session.program} onExample={loadExample} /> : ops ? <CountersPanel run={ops} source={lines} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
+          {view === "cpu" ? <CpuPanel session={session} hover={hover} /> : view === "sweep" ? <SweepPanel program={session.program} onExample={loadExample} /> : ops ? <CountersPanel run={ops} source={lines} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
           {picked && <Inspect session={session} selection={picked} onSelect={choose} />}
           <Panel title="Call stack">
             {[...frames.keys()].reverse().map((i) => (
@@ -210,7 +220,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
           </Panel>
           <Panel title="Heap table">
             <Table caption="Heap allocations" rows={m.allocations().map((b, i) => ({ ...b, id: i + 1 }))} rowKey={(b) => String(b.id)} columns={[
-              { key: "id", header: "Block", render: (b) => <button type="button" className="dbg-link" onClick={() => pick(`heap #${b.id}`, b.addr, undefined, b.size)}>#{b.id}</button> },
+              { key: "id", header: "Block", render: (b) => <button type="button" className={cx("dbg-link", hotBytes(hover, b.addr, Math.max(1, b.cap)) && "dbg-hot")} onClick={() => pick(`heap #${b.id}`, b.addr, undefined, b.size)}>#{b.id}</button> },
               { key: "a", header: "Address", render: (b) => <code>{hex(b.addr)}</code> },
               { key: "s", header: "Bytes", render: (b) => b.size, align: "right" },
               { key: "st", header: "State", render: (b) => <Badge status={b.state === "live" ? "success" : "warning"}>{b.state}</Badge> },
@@ -221,8 +231,8 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
           <Panel title="Memory">
             <Tabs label="Memory region" tabs={MEM_TABS} value={region} onChange={setRegion}>
               <Table caption="Memory words" rows={words} rowKey={String} selectedKey={mark === null ? undefined : String(mark)} columns={[
-                { key: "a", header: "Address", render: (a) => <button type="button" className="dbg-link" onClick={() => pick(m.describe(a)?.label ?? `word at ${hex(a)}`, a)}><code>{hex(a)}</code></button> },
-                { key: "b", header: "Bytes", render: (a) => <code className={changed.touched(a, 4) ? "dbg-new" : undefined}>{Array.from(m.mem.subarray(a, a + 4), (x) => x.toString(16).padStart(2, "0")).join(" ")}</code> },
+                { key: "a", header: "Address", render: (a) => <button type="button" className="dbg-link" onClick={() => pick(m.describe(a)?.label ?? `word at ${hex(a)}`, a)}><code className={cx(hotBytes(hover, a, 4) && "dbg-hot")}>{hex(a)}</code></button> },
+                { key: "b", header: "Bytes", render: (a) => <code className={cx(changed.touched(a, 4) && "dbg-new", hotBytes(hover, a, 4) && "dbg-hot")}>{Array.from(m.mem.subarray(a, a + 4), (x) => x.toString(16).padStart(2, "0")).join(" ")}</code> },
                 { key: "w", header: "Holds", render: (a) => region === "heap" ? target(m, a).replace("→ ", "") : m.describe(a)?.label ?? "" },
               ]} />
               {!words.length && <p>Nothing here yet.</p>}
@@ -233,10 +243,11 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
         </div>
 
         <div className="dbg-col">
+          <StoryPanel session={session} chosen={storyLine} onChoose={setStoryLine} outcomes={outcomes} geometry={geometry} source={lines} onHover={setHover} />
           <Panel title="Registers">
             <Table caption="Registers" rows={[...m.regs.keys()]} rowKey={String} columns={[
-              { key: "r", header: "Register", render: (i) => <code>{regName(i)}</code> },
-              { key: "v", header: "Value", align: "right", render: (i) => <code className={changed.regs.has(i) ? "dbg-new" : undefined}>{m.regs[i]}</code> },
+              { key: "r", header: "Register", render: (i) => <code className={cx(hotReg(hover, i) && "dbg-hot")}>{regName(i)}</code> },
+              { key: "v", header: "Value", align: "right", render: (i) => <code className={cx(changed.regs.has(i) && "dbg-new", hotReg(hover, i) && "dbg-hot")}>{m.regs[i]}</code> },
               { key: "h", header: "Hex", render: (i) => <code>{hex(m.regs[i])}</code>, hideNarrow: true },
             ]} />
             <p>pc <code>{hex(m.pc)}</code>. Last instruction: <code>{records[session.trace.position - 1]?.text ?? "none"}</code></p>
