@@ -13,6 +13,7 @@ import { DATA_BASE, HEAP_BASE, RODATA_BASE, STACK_TOP } from "../memmap";
 import { alive, lastWrite, regionAt, select, type Selection } from "../select";
 import { DebugSession } from "../session";
 import { hotBytes, hotReg, type Hover } from "../story";
+import { makeWatch, watchKey, type Watch } from "../watch";
 import { declare, type VarInfo } from "../vars";
 import { changes, format, hex, target } from "../view";
 import { CachePanel } from "./CachePanel";
@@ -22,6 +23,7 @@ import { CpuPanel } from "./CpuPanel";
 import { Inspect } from "./Inspect";
 import { StoryPanel } from "./StoryPanel";
 import { SweepPanel } from "./SweepPanel";
+import { MAX_WATCHES, WatchPanel } from "./WatchPanel";
 import { TimelineStrip } from "./TimelineStrip";
 import "../../ui-kit/workspace/workspace.css";
 import "./debugger.css";
@@ -70,6 +72,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   const [picked, setPicked] = useState<Selection | null>(null);
   const [storyLine, setStoryLine] = useState<number | null>(null);
   const [hover, setHover] = useState<Hover | null>(null);
+  const [watches, setWatches] = useState<Watch[]>([]);
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   useEffect(() => () => session.pause(), [session]);
   const at = session.trace.position;
@@ -92,13 +95,13 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
 
   /** Put a new program in the editor and start it, as when Compile and run is pressed. */
   const loadExample = (text: string) => {
-    try { setSource(text); setSession(load(text)); setPicked(null); setStoryLine(null); setEditing(false); setError(""); }
+    try { setSource(text); setSession(load(text)); setPicked(null); setStoryLine(null); setWatches([]); setEditing(false); setError(""); }
     catch (e) { setEditing(true); setError(e instanceof Error ? e.message : String(e)); }
   };
   /** Start an empty program in the editor. */
-  const blank = () => { session.pause(); setSource(BLANK); setPicked(null); setStoryLine(null); setError(""); setEditing(true); };
+  const blank = () => { session.pause(); setSource(BLANK); setPicked(null); setStoryLine(null); setWatches([]); setError(""); setEditing(true); };
   const run = () => {
-    try { setSession(load(source)); setPicked(null); setStoryLine(null); setEditing(false); setError(""); }
+    try { setSession(load(source)); setPicked(null); setStoryLine(null); setWatches([]); setEditing(false); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
@@ -120,6 +123,10 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
     if (MEM_TABS.some((t) => t.id === r)) setRegion(r);
   };
   const pick = (name: string, addr: number, type?: VarInfo["type"], size?: number) => choose(select(m, records, position, name, addr, type, size));
+  const watch = (sel: Selection) => {
+    const w = makeWatch(m, records, position, sel);
+    if (w) setWatches((all) => (all.length >= MAX_WATCHES || all.some((x) => watchKey(x) === watchKey(w)) ? all : [...all, w]));
+  };
   const write = picked && alive(m, records, position, picked) ? lastWrite(records, position, picked.addr, picked.size, picked.born) : null;
   const wrote = write === null ? null : records[write].line;
 
@@ -205,7 +212,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
 
         <div className="dbg-col">
           {view === "cpu" ? <CpuPanel session={session} hover={hover} /> : view === "sweep" ? <SweepPanel program={session.program} onExample={loadExample} /> : ops ? <CountersPanel run={ops} source={lines} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
-          {picked && <Inspect session={session} selection={picked} onSelect={choose} />}
+          {picked && <Inspect session={session} selection={picked} onSelect={choose} onWatch={watch} watched={watches.some((x) => x.addr === picked.addr && x.size === picked.size && x.born === picked.born)} />}
           <Panel title="Call stack">
             {[...frames.keys()].reverse().map((i) => (
               <section key={i} className="dbg-frame">
@@ -244,6 +251,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
 
         <div className="dbg-col">
           <StoryPanel session={session} chosen={storyLine} onChoose={setStoryLine} outcomes={outcomes} geometry={geometry} source={lines} onHover={setHover} />
+          <WatchPanel session={session} watches={watches} onRemove={(w) => setWatches((all) => all.filter((x) => x !== w))} onHover={setHover} />
           <Panel title="Registers">
             <Table caption="Registers" rows={[...m.regs.keys()]} rowKey={String} columns={[
               { key: "r", header: "Register", render: (i) => <code className={cx(hotReg(hover, i) && "dbg-hot")}>{regName(i)}</code> },
