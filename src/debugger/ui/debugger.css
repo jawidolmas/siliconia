@@ -74,3 +74,29 @@
 .dbg-change:hover, .dbg-change:focus-visible { background: var(--wash); }
 .dbg-change:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .dbg-change[aria-current="step"] { background: var(--mint-tint); font-weight: var(--weight-strong); }
+
+/* Pointer diagram: frames on the left, heap blocks on the right, an arrow for every pointer. Red is never the only signal: each red thing also says what it is. */
+.dbg-pd { width: 100%; max-width: none; height: auto; font-family: var(--font-mono); font-size: var(--text-xs); }
+.dbg-pd-frame { fill: var(--surface); stroke: var(--border-strong); }
+.dbg-pd-current .dbg-pd-frame { stroke: var(--brand); stroke-width: 2; }
+.dbg-pd-freed { opacity: 0.7; }
+.dbg-pd-freed .dbg-pd-frame { stroke-dasharray: 4 3; }
+.dbg-pd-title { fill: var(--ink); font-weight: 700; }
+.dbg-pd-note { fill: var(--muted); font-size: 0.85em; }
+.dbg-pd-label, .dbg-pd-val { fill: var(--ink); }
+.dbg-pd-header { font-weight: 700; }
+.dbg-pd-row { cursor: pointer; }
+.dbg-pd-rowbg { fill: transparent; }
+.dbg-pd-row:hover .dbg-pd-rowbg, .dbg-pd-row:focus-visible .dbg-pd-rowbg { fill: var(--wash); }
+.dbg-pd-row:focus-visible .dbg-pd-rowbg, .dbg-pd-sel .dbg-pd-rowbg { stroke: var(--brand); stroke-width: 2; }
+.dbg-pd-new .dbg-pd-rowbg { fill: var(--mint-tint); }
+.dbg-pd-hot .dbg-pd-rowbg { fill: var(--mint-tint); stroke: var(--brand); stroke-width: 2; }
+.dbg-pd-bad .dbg-pd-val { fill: var(--danger); font-weight: 700; }
+.dbg-pd-dot { fill: var(--ink); }
+.dbg-pd-dot-bad { fill: var(--danger); }
+.dbg-pd-path { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.dbg-pd-path-bad { stroke: var(--danger); }
+.dbg-pd-path-faded { stroke-dasharray: 4 3; opacity: 0.7; }
+.dbg-pd-head { fill: var(--ink); }
+.dbg-pd-head-bad { fill: var(--danger); }
+.dbg-pd-label-bad { fill: var(--danger); font-weight: 700; }
