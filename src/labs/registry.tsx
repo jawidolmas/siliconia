@@ -3,7 +3,7 @@ import type { BaseState, Engine, SimEvent } from "../engine/types";
 import { counterEngine, type CounterConfig, type CounterState } from "./counter/engine";
 import { CounterCanvas } from "./counter/CounterCanvas";
 import { cpuEngine, SAMPLE, type CpuConfig, type CpuState } from "./cpu/engine";
-import { CpuCanvas } from "./cpu/CpuCanvas";
+import { CpuLabCanvas } from "./cpu/CpuLabCanvas";
 import { CpuSetup } from "./cpu/CpuSetup";
 import { CpuListing } from "./cpu/CpuListing";
 import { ramEngine, SAMPLE as RAM_SAMPLE, type RamConfig, type RamState } from "./ram/ramEngine";
@@ -99,7 +99,7 @@ const cpuLab: LabDefinition<CpuState, CpuConfig> = {
   summary: "Write assembly, run it one instruction at a time, and watch the datapath, control signals and registers. Inject a fault to practise diagnosing it.",
   engine: cpuEngine,
   defaultConfig: { source: SAMPLE, fault: "none" },
-  Canvas: CpuCanvas,
+  Canvas: CpuLabCanvas,
   Setup: CpuSetup,
   Dock: { title: "Program listing", View: CpuListing },
 };
