@@ -1,5 +1,5 @@
 import { useEffect, type MouseEvent, type PointerEvent } from "react";
-import { INTRO_DURATION_MS, isSkipKey } from "./introState";
+import { INTRO_DURATION_MS, shouldSkipKeyEvent } from "./introState";
 import "./cpuIntro.css";
 
 /** Cinematic 3D CSS/SVG illustration of the RISC-V CPU package and silicon die,
@@ -14,14 +14,11 @@ export function CpuIntro({ onFinish, reducedMotion }: { onFinish: () => void; re
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (!isSkipKey(e.key)) return;
-      e.preventDefault();
-      e.stopPropagation();
+      if (!shouldSkipKeyEvent(e, document.body, document.documentElement)) return;
       onFinish();
     };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [onFinish]);
 
   const stopPointer = (e: PointerEvent) => {

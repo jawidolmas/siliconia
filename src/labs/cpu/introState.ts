@@ -50,3 +50,37 @@ export function isSkipKey(key: string): boolean {
   if (!key) return false;
   return key !== "Shift" && key !== "Control" && key !== "Alt" && key !== "Meta" && key !== "Tab";
 }
+
+export interface KeyTargetLike {
+  closest?(selector: string): unknown;
+}
+
+export interface KeyEventLike {
+  key: string;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+  target?: KeyTargetLike | EventTarget | null;
+}
+
+/** True when a keydown event should skip the open intro.
+ *  Only skips when focus is on the page itself (body/root) or inside `.cpu-intro`,
+ *  so typing in the assembly editor or operating other controls is never swallowed. */
+export function shouldSkipKeyEvent(
+  e: KeyEventLike,
+  body?: KeyTargetLike | EventTarget | null,
+  root?: KeyTargetLike | EventTarget | null,
+): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey || !isSkipKey(e.key)) return false;
+  const t = e.target;
+  if (!t) return true;
+  if ((body && t === body) || (root && t === root)) return true;
+  const closest = (t as KeyTargetLike).closest;
+  return typeof closest === "function" ? Boolean(closest.call(t, ".cpu-intro")) : false;
+}
+
+/** True only when reduced motion transitions from off to on while the intro is open.
+ *  Ensures manual replay under reduced motion stays open on the first click. */
+export function shouldCutOnMotionChange(opts: { wasReduced: boolean; reducedMotion: boolean; showIntro: boolean }): boolean {
+  return opts.reducedMotion && !opts.wasReduced && opts.showIntro;
+}

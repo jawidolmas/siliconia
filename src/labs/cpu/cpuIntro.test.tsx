@@ -11,7 +11,10 @@ import {
   markIntroSeen,
   readIntroSeen,
   shouldAutoPlayIntro,
+  shouldCutOnMotionChange,
+  shouldSkipKeyEvent,
   type IntroStorage,
+  type KeyTargetLike,
 } from "./introState";
 
 const noop = () => undefined;
@@ -56,6 +59,40 @@ describe("CPU 3D intro state rules", () => {
   it("keeps the intro duration short and bounded", () => {
     expect(INTRO_DURATION_MS).toBeGreaterThanOrEqual(2000);
     expect(INTRO_DURATION_MS).toBeLessThanOrEqual(5000);
+  });
+
+  it("does not close the intro when typing in the assembly editor or using other page controls", () => {
+    const body: KeyTargetLike = { closest: () => null };
+    const root: KeyTargetLike = { closest: () => null };
+    const editorTextarea: KeyTargetLike = { closest: () => null };
+    const stepButton: KeyTargetLike = { closest: () => null };
+    const skipButton: KeyTargetLike = { closest: (sel) => (sel === ".cpu-intro" ? {} : null) };
+
+    // Typing in the assembly editor or pressing Space/Enter on Step must not close the intro.
+    expect(shouldSkipKeyEvent({ key: "a", target: editorTextarea }, body, root)).toBe(false);
+    expect(shouldSkipKeyEvent({ key: " ", target: stepButton }, body, root)).toBe(false);
+    expect(shouldSkipKeyEvent({ key: "Enter", target: stepButton }, body, root)).toBe(false);
+
+    // Pressing a key with focus on the page itself or inside the intro skips it.
+    expect(shouldSkipKeyEvent({ key: "Escape", target: body }, body, root)).toBe(true);
+    expect(shouldSkipKeyEvent({ key: " ", target: root }, body, root)).toBe(true);
+    expect(shouldSkipKeyEvent({ key: "Enter", target: skipButton }, body, root)).toBe(true);
+    expect(shouldSkipKeyEvent({ key: "a", ctrlKey: true, target: body }, body, root)).toBe(false);
+  });
+
+  it("keeps the static illustration open on the first replay click under reduced motion", () => {
+    // Reduced motion already on: never auto-plays, so seen stays false.
+    expect(shouldAutoPlayIntro({ reducedMotion: true, seen: false, isBrowser: true })).toBe(false);
+
+    // First replay click opens the intro while reducedMotion was already true -> must stay open.
+    expect(shouldCutOnMotionChange({ wasReduced: true, reducedMotion: true, showIntro: true })).toBe(false);
+    const staticHtml = renderToStaticMarkup(<CpuIntro onFinish={noop} reducedMotion={true} />);
+    expect(staticHtml).toContain("cpu-intro-static");
+    expect(staticHtml).toContain("Illustration");
+
+    // If reduced motion turns on mid-intro (false -> true), cut immediately.
+    expect(shouldCutOnMotionChange({ wasReduced: false, reducedMotion: true, showIntro: true })).toBe(true);
+    expect(shouldCutOnMotionChange({ wasReduced: false, reducedMotion: true, showIntro: false })).toBe(false);
   });
 });
 

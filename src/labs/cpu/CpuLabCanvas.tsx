@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePrefersReducedMotion } from "../../landing/motion";
 import { Button } from "../../ui-kit/Button";
 import { CpuCanvas } from "./CpuCanvas";
 import { CpuIntro } from "./CpuIntro";
 import type { CpuState } from "./engine";
-import { markIntroSeen, readIntroSeen, shouldAutoPlayIntro } from "./introState";
+import { markIntroSeen, readIntroSeen, shouldAutoPlayIntro, shouldCutOnMotionChange } from "./introState";
 import "./cpuIntro.css";
 
 /** CPU lab canvas wrapper: plays the optional 3D architectural intro once per session
@@ -26,11 +26,14 @@ export function CpuLabCanvas({ state }: { state: CpuState }) {
     setJustCut(true);
   }, []);
 
-  // If the visitor enables reduced motion while the auto-playing intro is open, cut immediately.
+  // If the visitor turns reduced motion on while the intro is open, cut immediately.
+  // Do not cut when reduced motion was already on before a manual replay click.
+  const wasReduced = useRef(reducedMotion);
   useEffect(() => {
-    if (reducedMotion && showIntro && !readIntroSeen()) {
+    if (shouldCutOnMotionChange({ wasReduced: wasReduced.current, reducedMotion, showIntro })) {
       finishIntro();
     }
+    wasReduced.current = reducedMotion;
   }, [reducedMotion, showIntro, finishIntro]);
 
   const replayIntro = () => {
