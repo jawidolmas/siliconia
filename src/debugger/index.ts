@@ -9,6 +9,7 @@ export { REF_C_PROGRAMS, type RefCProgram } from "./programs";
 export { estimate, estimateSweep, runSize, sweepInputs, withInput, SWEEP_EXAMPLES, SWEEP_MAX_STEPS, SWEEP_METRICS, SWEEP_SIZES, type Estimate, type MetricEstimate, type Shape, type SweepInput, type SweepPoint } from "./sweep";
 export { bucketMarks, depthAt, depthSteps, marks, neighbour, positionAt, sliderMove, MARK_PRIORITY, NOTABLE, type Bucket, type DepthPoint, type Mark, type MarkKind } from "./timeline";
 export { addressLabels, callDepths, currentVisit, hotBytes, hotPc, hotReg, hoverOf, showValue, storyRows, tally, visitState, visitsOf, type Hover, type StoryRow, type Tally, type Visit, type VisitState } from "./story";
+export { BOX_W, MAX_HEAP_BOXES, blockType, buildDiagram, describeTarget, fit, isBad, layoutDiagram, shortTarget, type Box, type Diagram, type Layout, type Path, type PlacedBox, type PlacedRow, type Row, type Target } from "./diagram";
 export { Trace } from "./trace";
 export { changeIndices, changesValue, exactChange, inScope, lifetimeEnd, makeWatch, nextChange, prevChange, reverseToChange, runUntilChange, track, watchKey, type Move, type Tracked, type Watch } from "./watch";
 export { addressOf, declare, type DebugInfo, type Frame, type FuncInfo, type Place, type VarInfo } from "./vars";
