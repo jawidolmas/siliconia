@@ -5,7 +5,7 @@ import type { DebugSession } from "../session";
 import { format, hex, target } from "../view";
 
 /** The followed object: what it holds, which line wrote it last, and where its pointers lead. */
-export function Inspect({ session, selection: s, onSelect }: { session: DebugSession; selection: Selection; onSelect(s: Selection | null): void }) {
+export function Inspect({ session, selection: s, onSelect, onWatch, watched }: { session: DebugSession; selection: Selection; onSelect(s: Selection | null): void; onWatch(s: Selection): void; watched: boolean }) {
   const m = session.trace.machine, records = session.trace.records(), at = session.trace.position;
   const live = alive(m, records, at, s);
   const freed = regionAt(m, s.addr) === "heap" && target(m, s.addr).includes("freed");
@@ -17,6 +17,7 @@ export function Inspect({ session, selection: s, onSelect }: { session: DebugSes
         <code>{hex(s.addr)}</code>
         {!live && <Badge status="danger">gone</Badge>}
         {live && freed && <Badge status="warning">freed</Badge>}
+        <Button onClick={() => onWatch(s)} disabled={!live || watched} title="Pin it in the Watch panel to run until it changes">{watched ? "Watching" : "Watch"}</Button>
         <Button variant="quiet" onClick={() => onSelect(null)}>Close</Button>
       </div>
       {live ? <code>{s.type ? format(m, s.addr, s.type) : `${s.size} bytes`}</code> : <p>This storage no longer exists or was reused.</p>}
