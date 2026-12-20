@@ -21,6 +21,7 @@ import { CodeEditor } from "./CodeEditor";
 import { CountersPanel } from "./CountersPanel";
 import { CpuPanel } from "./CpuPanel";
 import { Inspect } from "./Inspect";
+import { PointerPanel } from "./PointerPanel";
 import { StoryPanel } from "./StoryPanel";
 import { SweepPanel } from "./SweepPanel";
 import { MAX_WATCHES, WatchPanel } from "./WatchPanel";
@@ -67,7 +68,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [region, setRegion] = useState("stack");
-  const [view, setView] = useState<"memory" | "cache" | "cpu" | "counters" | "sweep">("memory");
+  const [view, setView] = useState<"memory" | "pointers" | "cache" | "cpu" | "counters" | "sweep">("memory");
   const [geometry, setGeometry] = useState(DEFAULT_GEOMETRY);
   const [picked, setPicked] = useState<Selection | null>(null);
   const [storyLine, setStoryLine] = useState<number | null>(null);
@@ -138,6 +139,8 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
     ]} />
   );
 
+  const inspect = picked && <Inspect session={session} selection={picked} onSelect={choose} onWatch={watch} watched={watches.some((x) => x.addr === picked.addr && x.size === picked.size && x.born === picked.born)} />;
+
   const [from, to] = region === "stack" ? [m.regs[2] >>> 0, STACK_TOP]
     : region === "heap" ? [HEAP_BASE, m.heapEnd()]
     : region === "data" ? [DATA_BASE, DATA_BASE + (session.program.data?.length ?? 0)]
@@ -156,6 +159,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
           {picker}
           <FidelityBadge fidelity="functional" />
           <Badge title="Addresses and execution belong to Siliconia's model, not your computer">Simulated</Badge>
+          <Button variant="quiet" aria-pressed={view === "pointers"} onClick={() => setView(view === "pointers" ? "memory" : "pointers")}>Pointers</Button>
           <Button variant="quiet" aria-pressed={view === "cache"} onClick={() => setView(view === "cache" ? "memory" : "cache")}>Cache view</Button>
           <Button variant="quiet" aria-pressed={view === "cpu"} onClick={() => setView(view === "cpu" ? "memory" : "cpu")}>CPU view</Button>
           <Button variant="quiet" aria-pressed={view === "counters"} onClick={() => setView(view === "counters" ? "memory" : "counters")}>Counters</Button>
@@ -211,8 +215,8 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
         </div>
 
         <div className="dbg-col">
-          {view === "cpu" ? <CpuPanel session={session} hover={hover} /> : view === "sweep" ? <SweepPanel program={session.program} onExample={loadExample} /> : ops ? <CountersPanel run={ops} source={lines} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
-          {picked && <Inspect session={session} selection={picked} onSelect={choose} onWatch={watch} watched={watches.some((x) => x.addr === picked.addr && x.size === picked.size && x.born === picked.born)} />}
+          {view === "pointers" ? <>{inspect}<PointerPanel session={session} picked={picked} touched={changed.touched} hover={hover} onPick={pick} /></> : view === "cpu" ? <CpuPanel session={session} hover={hover} /> : view === "sweep" ? <SweepPanel program={session.program} onExample={loadExample} /> : ops ? <CountersPanel run={ops} source={lines} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
+          {inspect}
           <Panel title="Call stack">
             {[...frames.keys()].reverse().map((i) => (
               <section key={i} className="dbg-frame">
