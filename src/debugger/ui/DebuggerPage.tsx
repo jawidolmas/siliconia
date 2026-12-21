@@ -7,6 +7,7 @@ import { compile } from "../cc";
 import { sizeOf } from "../cc/types";
 import { countOps } from "../counters";
 import { regName } from "../isa";
+import { DEFAULT_PANES, PANE_VIEWS, place, type PaneView } from "../panes";
 import { REF_C_PROGRAMS } from "../programs";
 import { ExperimentsPanel } from "../../ui-kit/ExperimentsPanel";
 import { DATA_BASE, HEAP_BASE, RODATA_BASE, STACK_TOP } from "../memmap";
@@ -68,7 +69,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [region, setRegion] = useState("stack");
-  const [view, setView] = useState<"memory" | "pointers" | "cache" | "cpu" | "counters" | "sweep">("memory");
+  const [panes, setPanes] = useState(DEFAULT_PANES);
   const [geometry, setGeometry] = useState(DEFAULT_GEOMETRY);
   const [picked, setPicked] = useState<Selection | null>(null);
   const [storyLine, setStoryLine] = useState<number | null>(null);
@@ -109,10 +110,11 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   const m = session.trace.machine, records = session.trace.records();
   const changed = changes(records, session.span);
   const frames = m.frames();
-  const cache = view === "cache" ? runCache(records, session.trace.position, geometry) : null;
+  const shows = (v: PaneView) => panes.main === v || panes.side === v;
+  const cache = shows("cache") ? runCache(records, session.trace.position, geometry) : null;
   const misses = new Map(cache?.lines.map((l) => [l.line, l.misses]));
   const outcomes = useMemo(() => new CacheOutcomes(geometry), [session, geometry]);
-  const ops = view === "counters" ? countOps(records, session.trace.position) : null;
+  const ops = shows("counters") ? countOps(records, session.trace.position) : null;
   const done = new Map(ops?.lines.map((l) => [l.line, l.instructions]));
   const lines = source.replace(/\n$/, "").split("\n");
 
@@ -152,71 +154,32 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   const words = Array.from({ length: Math.min(MAX_ROWS, total) }, (_, i) => start + i * 4);
   const hidden = total - words.length + (start - from) / 4;
 
-  return (
-    <div className="dbg">
-      <div className="ws-bar" role="toolbar" aria-label="Debugger controls">
-        <div className="ws-bar-group">
-          {picker}
-          <FidelityBadge fidelity="functional" />
-          <Badge title="Addresses and execution belong to Siliconia's model, not your computer">Simulated</Badge>
-          <Button variant="quiet" aria-pressed={view === "pointers"} onClick={() => setView(view === "pointers" ? "memory" : "pointers")}>Pointers</Button>
-          <Button variant="quiet" aria-pressed={view === "cache"} onClick={() => setView(view === "cache" ? "memory" : "cache")}>Cache view</Button>
-          <Button variant="quiet" aria-pressed={view === "cpu"} onClick={() => setView(view === "cpu" ? "memory" : "cpu")}>CPU view</Button>
-          <Button variant="quiet" aria-pressed={view === "counters"} onClick={() => setView(view === "counters" ? "memory" : "counters")}>Counters</Button>
-          <Button variant="quiet" aria-pressed={view === "sweep"} onClick={() => setView(view === "sweep" ? "memory" : "sweep")}>Sweep</Button>
-        </div>
-        {!editing && (
-          <div className="ws-bar-group" role="group" aria-label="Execution controls">
-            <Button onClick={session.reset} aria-label="Restart (R)">⟲</Button>
-            <Button onClick={session.prevLine} disabled={!session.canBack || session.running}>Back</Button>
-            {session.running
-              ? <Button onClick={session.pause}>Pause</Button>
-              : <Button variant="primary" onClick={() => session.play()} disabled={!session.canStep}>Play</Button>}
-            <Button onClick={session.nextLine} disabled={!session.canStep || session.running}>Next line</Button>
-            <Button onClick={session.prevInstr} disabled={!session.canBack || session.running}>Back instruction</Button>
-            <Button onClick={session.nextInstr} disabled={!session.canStep || session.running}>Next instruction</Button>
-          </div>
-        )}
-      </div>
+  const toggle = (v: PaneView) => setPanes((p) => place(p, "main", p.main === v ? (p.side === "memory" ? "run" : "memory") : v));
+  // The selected-object card is drawn once: with the main pane if it lists objects, else with the side pane.
+  const lists = (v: PaneView) => v === "memory" || v === "pointers";
+  const card = (at: "main" | "side") => (at === "main" || !lists(panes.main) ? inspect : null);
 
-      {!editing && <TimelineStrip session={session} />}
-
-      <div className="dbg-grid">
-        <div className="dbg-col">
-          <Panel title="Source" actions={<>
-            <select className="k-picker" aria-label="Open an example program" value="" onChange={(e) => { const x = REF_C_PROGRAMS.find((r) => r.id === e.target.value); if (x) { session.pause(); loadExample(x.source); } }}>
-              <option value="">Examples…</option>
-              {REF_C_PROGRAMS.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
-            </select>
-            <Button onClick={blank}>New</Button>
-            {editing
-              ? <Button variant="primary" onClick={run}>Compile and run</Button>
-              : <Button onClick={() => { session.pause(); setEditing(true); }}>Edit code</Button>}
-          </>}>
-            {error && <p className="dbg-fault" role="alert">✕ {error}</p>}
-            {editing
-              ? <CodeEditor value={source} onChange={setSource} />
-              : (
-                <ol className="dbg-src">
-                  {lines.map((text, i) => (
-                    <li key={i} className={[i + 1 === session.line && "dbg-now", i + 1 === wrote && "dbg-wrote"].filter(Boolean).join(" ") || undefined} aria-current={i + 1 === session.line ? "step" : undefined}>
-                      <span aria-hidden="true">{i + 1 === session.line ? "▶" : i + 1 === wrote ? "✎" : ""}</span><span><button type="button" className="dbg-lineno" aria-pressed={storyLine === i + 1} aria-label={`Line story for line ${i + 1}`} title="Show what this line did" onClick={() => setStoryLine(storyLine === i + 1 ? null : i + 1)}>{i + 1}</button></span><code>{text}{!!misses.get(i + 1) && <span className="dbg-miss">✕ {misses.get(i + 1)} miss</span>}{!!done.get(i + 1) && <span className="dbg-count">{done.get(i + 1)} instr.</span>}</code>
-                    </li>
-                  ))}
-                </ol>
-              )}
+  const pane = (at: "main" | "side") => {
+    switch (panes[at]) {
+      case "pointers": return <>{card(at)}<PointerPanel session={session} picked={picked} touched={changed.touched} hover={hover} onPick={pick} /></>;
+      case "cpu": return <CpuPanel session={session} hover={hover} />;
+      case "sweep": return <SweepPanel program={session.program} onExample={loadExample} />;
+      case "counters": return ops && <CountersPanel run={ops} source={lines} />;
+      case "cache": return cache && <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} />;
+      case "run": return <>
+          <StoryPanel session={session} chosen={storyLine} onChoose={setStoryLine} outcomes={outcomes} geometry={geometry} source={lines} onHover={setHover} />
+          <WatchPanel session={session} watches={watches} onRemove={(w) => setWatches((all) => all.filter((x) => x !== w))} onHover={setHover} />
+          <Panel title="Registers">
+            <Table caption="Registers" rows={[...m.regs.keys()]} rowKey={String} columns={[
+              { key: "r", header: "Register", render: (i) => <code className={cx(hotReg(hover, i) && "dbg-hot")}>{regName(i)}</code> },
+              { key: "v", header: "Value", align: "right", render: (i) => <code className={cx(changed.regs.has(i) && "dbg-new", hotReg(hover, i) && "dbg-hot")}>{m.regs[i]}</code> },
+              { key: "h", header: "Hex", render: (i) => <code>{hex(m.regs[i])}</code>, hideNarrow: true },
+            ]} />
+            <p>pc <code>{hex(m.pc)}</code>. Last instruction: <code>{records[session.trace.position - 1]?.text ?? "none"}</code></p>
           </Panel>
-          <ExperimentsPanel labId="debugger" labTitle="Program" title="My programs" saveLabel="Save this program" defaults={{ lines: SAMPLE.split("\n") }} config={{ lines: source.split("\n") }} onLoad={(c) => { session.pause(); loadExample(c.lines.join("\n")); }} />
-          <Panel title="Output">
-            <pre className="dbg-out">{m.out || "No output yet."}</pre>
-            {m.fault && <p className="dbg-fault" role="alert">✕ {m.fault.message}</p>}
-            {m.exitCode !== null && <p>Exited with code {m.exitCode}. Leaked blocks: {m.leaks().length}.</p>}
-          </Panel>
-        </div>
-
-        <div className="dbg-col">
-          {view === "pointers" ? <>{inspect}<PointerPanel session={session} picked={picked} touched={changed.touched} hover={hover} onPick={pick} /></> : view === "cpu" ? <CpuPanel session={session} hover={hover} /> : view === "sweep" ? <SweepPanel program={session.program} onExample={loadExample} /> : ops ? <CountersPanel run={ops} source={lines} /> : cache ? <CachePanel run={cache} geometry={geometry} onGeometry={setGeometry} source={lines} /> : <>
-          {inspect}
+      </>;
+      case "memory": return <>
+          {card(at)}
           <Panel title="Call stack">
             {[...frames.keys()].reverse().map((i) => (
               <section key={i} className="dbg-frame">
@@ -250,21 +213,79 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
               {hidden > 0 && <p>{hidden} more words not shown.</p>}
             </Tabs>
           </Panel>
-          </>}
-        </div>
+      </>;
+    }
+  };
 
+  return (
+    <div className="dbg">
+      <div className="ws-bar" role="toolbar" aria-label="Debugger controls">
+        <div className="ws-bar-group">
+          {picker}
+          <FidelityBadge fidelity="functional" />
+          <Badge title="Addresses and execution belong to Siliconia's model, not your computer">Simulated</Badge>
+          <Button variant="quiet" aria-pressed={panes.main === "pointers"} onClick={() => toggle("pointers")}>Pointers</Button>
+          <Button variant="quiet" aria-pressed={panes.main === "cache"} onClick={() => toggle("cache")}>Cache view</Button>
+          <Button variant="quiet" aria-pressed={panes.main === "cpu"} onClick={() => toggle("cpu")}>CPU view</Button>
+          <Button variant="quiet" aria-pressed={panes.main === "counters"} onClick={() => toggle("counters")}>Counters</Button>
+          <Button variant="quiet" aria-pressed={panes.main === "sweep"} onClick={() => toggle("sweep")}>Sweep</Button>
+          <label className="dbg-beside">Beside
+            <select className="k-picker" value={panes.side} onChange={(e) => setPanes((p) => place(p, "side", e.target.value as PaneView))}>
+              {PANE_VIEWS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+            </select>
+          </label>
+        </div>
+        {!editing && (
+          <div className="ws-bar-group" role="group" aria-label="Execution controls">
+            <Button onClick={session.reset} aria-label="Restart (R)">⟲</Button>
+            <Button onClick={session.prevLine} disabled={!session.canBack || session.running}>Back</Button>
+            {session.running
+              ? <Button onClick={session.pause}>Pause</Button>
+              : <Button variant="primary" onClick={() => session.play()} disabled={!session.canStep}>Play</Button>}
+            <Button onClick={session.nextLine} disabled={!session.canStep || session.running}>Next line</Button>
+            <Button onClick={session.prevInstr} disabled={!session.canBack || session.running}>Back instruction</Button>
+            <Button onClick={session.nextInstr} disabled={!session.canStep || session.running}>Next instruction</Button>
+          </div>
+        )}
+      </div>
+
+      {!editing && <TimelineStrip session={session} />}
+
+      <div className={cx("dbg-grid", panes.side !== "run" && "dbg-split")}>
         <div className="dbg-col">
-          <StoryPanel session={session} chosen={storyLine} onChoose={setStoryLine} outcomes={outcomes} geometry={geometry} source={lines} onHover={setHover} />
-          <WatchPanel session={session} watches={watches} onRemove={(w) => setWatches((all) => all.filter((x) => x !== w))} onHover={setHover} />
-          <Panel title="Registers">
-            <Table caption="Registers" rows={[...m.regs.keys()]} rowKey={String} columns={[
-              { key: "r", header: "Register", render: (i) => <code className={cx(hotReg(hover, i) && "dbg-hot")}>{regName(i)}</code> },
-              { key: "v", header: "Value", align: "right", render: (i) => <code className={cx(changed.regs.has(i) && "dbg-new", hotReg(hover, i) && "dbg-hot")}>{m.regs[i]}</code> },
-              { key: "h", header: "Hex", render: (i) => <code>{hex(m.regs[i])}</code>, hideNarrow: true },
-            ]} />
-            <p>pc <code>{hex(m.pc)}</code>. Last instruction: <code>{records[session.trace.position - 1]?.text ?? "none"}</code></p>
+          <Panel title="Source" actions={<>
+            <select className="k-picker" aria-label="Open an example program" value="" onChange={(e) => { const x = REF_C_PROGRAMS.find((r) => r.id === e.target.value); if (x) { session.pause(); loadExample(x.source); } }}>
+              <option value="">Examples…</option>
+              {REF_C_PROGRAMS.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+            </select>
+            <Button onClick={blank}>New</Button>
+            {editing
+              ? <Button variant="primary" onClick={run}>Compile and run</Button>
+              : <Button onClick={() => { session.pause(); setEditing(true); }}>Edit code</Button>}
+          </>}>
+            {error && <p className="dbg-fault" role="alert">✕ {error}</p>}
+            {editing
+              ? <CodeEditor value={source} onChange={setSource} />
+              : (
+                <ol className="dbg-src">
+                  {lines.map((text, i) => (
+                    <li key={i} className={[i + 1 === session.line && "dbg-now", i + 1 === wrote && "dbg-wrote"].filter(Boolean).join(" ") || undefined} aria-current={i + 1 === session.line ? "step" : undefined}>
+                      <span aria-hidden="true">{i + 1 === session.line ? "▶" : i + 1 === wrote ? "✎" : ""}</span><span><button type="button" className="dbg-lineno" aria-pressed={storyLine === i + 1} aria-label={`Line story for line ${i + 1}`} title="Show what this line did" onClick={() => setStoryLine(storyLine === i + 1 ? null : i + 1)}>{i + 1}</button></span><code>{text}{!!misses.get(i + 1) && <span className="dbg-miss">✕ {misses.get(i + 1)} miss</span>}{!!done.get(i + 1) && <span className="dbg-count">{done.get(i + 1)} instr.</span>}</code>
+                    </li>
+                  ))}
+                </ol>
+              )}
+          </Panel>
+          <ExperimentsPanel labId="debugger" labTitle="Program" title="My programs" saveLabel="Save this program" defaults={{ lines: SAMPLE.split("\n") }} config={{ lines: source.split("\n") }} onLoad={(c) => { session.pause(); loadExample(c.lines.join("\n")); }} />
+          <Panel title="Output">
+            <pre className="dbg-out">{m.out || "No output yet."}</pre>
+            {m.fault && <p className="dbg-fault" role="alert">✕ {m.fault.message}</p>}
+            {m.exitCode !== null && <p>Exited with code {m.exitCode}. Leaked blocks: {m.leaks().length}.</p>}
           </Panel>
         </div>
+
+        <div className="dbg-col">{pane("main")}</div>
+        <div className="dbg-col">{pane("side")}</div>
       </div>
     </div>
   );
