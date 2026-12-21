@@ -1,6 +1,8 @@
 /* Debugger panels. Each column scrolls by itself on a wide screen; on a narrow one the page scrolls. */
 .dbg { height: calc(100dvh - var(--topbar-height)); display: flex; flex-direction: column; font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
 .dbg-grid { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) minmax(0, 4fr); gap: var(--space-3); padding: var(--space-3); min-height: 0; }
+.dbg-split { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 5fr); }
+.dbg-beside { display: inline-flex; align-items: center; gap: var(--space-2); }
 .dbg-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; overflow: auto; }
 .dbg-col > * { flex: none; }
 .dbg code, .dbg-out, .dbg-edit { font-family: var(--font-mono); }
@@ -26,7 +28,7 @@
 .dbg-frame h4 { margin: var(--space-2) 0; }
 @media (max-width: 1199px) {
   .dbg { height: auto; }
-  .dbg-grid { grid-template-columns: minmax(0, 1fr); }
+  .dbg-grid, .dbg-split { grid-template-columns: minmax(0, 1fr); }
   .dbg-col { overflow: visible; }
 }
 .dbg .k-panel-head { flex-wrap: wrap; }
