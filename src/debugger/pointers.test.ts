@@ -216,7 +216,7 @@ describe("type errors read like a teacher", () => {
     expect(inMain("int x = 3; int y = *x;")).toMatch(/Cannot dereference int/);
     expect(inMain("int x = 3; int y = x[1];")).toMatch(/Only an array or a pointer can be indexed/);
     expect(inMain("int a[2]; a = 0;")).toMatch(/Cannot assign to a whole array/);
-    expect(inMain("int a[2]; int *p = &a;")).toMatch(/address of a whole array/);
+    expect(inMain("int a[2]; int *p = &a;")).toMatch(/different types/);
     expect(inMain("int *p = &5;")).toMatch(/not something with an address/);
     expect(inMain("int x = f();", "void f() { }")).toMatch(/A void value cannot be used here/);
     expect(inMain("double d;")).toMatch(/"double" is not supported yet/);
@@ -228,7 +228,7 @@ describe("type errors read like a teacher", () => {
     expect(inMain("int a[2] = {1, 2, 3};")).toMatch(/Too many initialisers: the array "a" holds 2/);
     expect(inMain('char s[2] = "abc";')).toMatch(/too long for "s"/);
     expect(inMain("int x = {1};")).toMatch(/not an array, so it cannot take a list/);
-    expect(inMain("int a[2][2];")).toMatch(/Arrays of arrays are not supported yet/);
+    expect(inMain("int a[2][];")).toMatch(/Only the first size/);
     expect(inMain("void x;")).toMatch(/"x" cannot be void/);
     expect(inMain("int a[2] = 5;")).toMatch(/needs an initialiser list/);
     expect(message("int n = 2;\nint g = n + 1;\nint main() { return g; }")).toMatch(/must be a constant/);
