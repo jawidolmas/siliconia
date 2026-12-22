@@ -17,6 +17,10 @@ function fold(e: Expr): { v: number; u: boolean } | null {
       const x = fold(e.e);
       return x === null ? null : e.op === "-" ? int(-x.v, x.u) : e.op === "~" ? int(~x.v, x.u) : int(x.v === 0 ? 1 : 0);
     }
+    case "cond": {
+      const c = fold(e.cond), a = fold(e.a), b = fold(e.b);
+      return c === null || a === null || b === null ? null : int((c.v !== 0 ? a : b).v, a.u || b.u);
+    }
     case "logic": {
       const l = fold(e.l), r = fold(e.r);
       return l === null || r === null ? null : int(e.op === "&&" ? +(l.v !== 0 && r.v !== 0) : +(l.v !== 0 || r.v !== 0));
