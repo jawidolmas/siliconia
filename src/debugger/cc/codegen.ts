@@ -27,7 +27,8 @@ type Sym = { kind: "local"; off: number; type: Type; info: VarInfo } | { kind: "
 /** One scalar inside a variable and what it starts as. */
 interface Leaf { off: number; type: Type; value: Expr | number }
 const LVALUE_KINDS = new Set(["var", "deref", "index", "member"]);
-interface Loop { brk: string; cont: string }
+/** `cont` is null in a switch that is not inside a loop. */
+interface Loop { brk: string; cont: string | null }
 /** A variable whose scope is known only as labels until the program is assembled. */
 export interface PendingVar { info: VarInfo; from: string; to: string }
 export interface PendingFunc { name: string; frameAt: string; bodyAt: string; leaveAt: string; vars: PendingVar[] }
@@ -136,16 +137,20 @@ export class CodeGen {
   private layoutGlobals() {
     for (const d of this.unit.globals) {
       if (this.globals.has(d.name) || this.sigs.has(d.name) || Object.hasOwn(BUILTINS, d.name)) this.err(d.line, `"${d.name}" is already declared`);
-      const type = this.resolveArray(d);
-      const guard = type.k === "array" ? ARRAY_GUARD : 0;
-      if (guard) this.reserve(this.data, guard);
-      const at = this.reserve(this.data, sizeOf(type));
-      if (guard) this.reserve(this.data, guard);
-      this.globalInit(d, type).forEach((b, i) => { this.data[at + i] = b; });
-      const info: VarInfo = { name: d.name, type, line: d.line, kind: "global", at: DATA_BASE + at, from: 0, to: 0 };
-      this.globalVars.push(info);
-      this.globals.set(d.name, { kind: "global", addr: DATA_BASE + at, type, info });
+      this.globals.set(d.name, this.place(d));
     }
+  }
+  /** Give a global, or a `static` local, its place in the data image. */
+  private place(d: DeclItem): Extract<Sym, { kind: "global" }> {
+    const type = this.resolveArray(d);
+    const guard = type.k === "array" ? ARRAY_GUARD : 0;
+    if (guard) this.reserve(this.data, guard);
+    const at = this.reserve(this.data, sizeOf(type));
+    if (guard) this.reserve(this.data, guard);
+    this.globalInit(d, type).forEach((b, i) => { this.data[at + i] = b; });
+    const info: VarInfo = { name: d.name, type, line: d.line, kind: "global", at: DATA_BASE + at, from: 0, to: 0 };
+    this.globalVars.push(info);
+    return { kind: "global", addr: DATA_BASE + at, type, info };
   }
 
   private constValue(e: Expr, t: Type): number {
@@ -284,6 +289,13 @@ export class CodeGen {
   private storeAt(off: number, store: string, reg: string, line: number) { this.storeInto(this.cur, off, store, reg, line); }
 
   private localDecl(it: DeclItem) {
+    if (it.static) {
+      // A static local lives in the data image, so it keeps its value between calls and starts as written once.
+      const scope = this.scopes[this.scopes.length - 1];
+      if (scope.has(it.name)) this.err(it.line, `"${it.name}" is already declared in this scope`);
+      scope.set(it.name, this.place(it));
+      return;
+    }
     const type = this.resolveArray(it);
     const init = it.init;
     if (type.k === "struct" && init?.k === "expr") {
@@ -399,8 +411,54 @@ export class CodeGen {
       }
       case "break": case "continue": {
         const l = this.loops[this.loops.length - 1];
-        if (!l) this.err(s.line, `"${s.k}" can only be used inside a loop`);
-        this.emit(`j ${s.k === "break" ? l.brk : l.cont}`, s.line);
+        const to = l && (s.k === "break" ? l.brk : l.cont);
+        if (!to) this.err(s.line, s.k === "break" ? '"break" can only be used inside a loop or a switch' : '"continue" can only be used inside a loop');
+        this.emit(`j ${to}`, s.line);
+        return;
+      }
+      case "do": {
+        const top = this.fresh("do"), cond = this.fresh("docond"), end = this.fresh("enddo");
+        this.label(top);
+        this.loops.push({ brk: end, cont: cond });
+        this.stmt(s.body);
+        this.loops.pop();
+        this.label(cond);
+        this.rvalue(s.cond);
+        this.emit(`beqz a0, ${end}`, s.cond.line);
+        this.emit(`j ${top}`, s.cond.line);
+        this.label(end);
+        return;
+      }
+      case "case": return;
+      case "switch": {
+        const t = this.rvalue(s.e);
+        if (!isInteger(t)) this.err(s.e.line, `A switch needs an integer, not ${typeName(t)}`);
+        const end = this.fresh("endswitch");
+        const marks = s.body.flatMap((x) => (x.k === "case" ? [{ v: x.value, line: x.line, label: this.fresh(x.value === null ? "default" : "case") }] : []));
+        const seen = new Set<number | null>();
+        for (const m of marks) {
+          if (seen.has(m.v)) this.err(m.line, m.v === null ? "This switch has two default labels" : `This switch has case ${m.v} twice`);
+          seen.add(m.v);
+        }
+        for (const m of marks) {
+          if (m.v === null) continue;
+          const skip = this.fresh("next");
+          this.emit(`li t0, ${m.v}`, m.line);
+          this.emit(`bne a0, t0, ${skip}`, m.line);
+          this.emit(`j ${m.label}`, m.line);
+          this.label(skip);
+        }
+        this.emit(`j ${marks.find((m) => m.v === null)?.label ?? end}`, s.line);
+        this.loops.push({ brk: end, cont: this.loops[this.loops.length - 1]?.cont ?? null });
+        this.openScope();
+        let at = 0;
+        for (const x of s.body) {
+          if (x.k === "case") this.label(marks[at++].label);
+          else this.stmt(x);
+        }
+        this.closeScope();
+        this.loops.pop();
+        this.label(end);
         return;
       }
     }
@@ -422,9 +480,17 @@ export class CodeGen {
   private boundOf(e: Expr): VarInfo | undefined {
     // `a[i].x` stays inside `a` too.
     if (e.k === "member") return e.arrow ? undefined : this.boundOf(e.base);
-    if (e.k !== "index" || e.base.k !== "var") return undefined;
-    const s = this.lookup(e.base.name, e.base.line);
-    return s.type.k === "array" ? s.info : undefined;
+    // `a[i][j]` is checked against all of `a`, not row by row.
+    let depth = 0, b: Expr = e;
+    while (b.k === "index") { depth++; b = b.base; }
+    if (!depth || b.k !== "var") return undefined;
+    const s = this.lookup(b.name, b.line);
+    let t = s.type;
+    for (let i = 0; i < depth; i++) {
+      if (t.k !== "array") return undefined;
+      t = t.of;
+    }
+    return s.info;
   }
 
   private elemSize(t: Extract<Type, { k: "ptr" }>, line: number): number {
@@ -566,6 +632,21 @@ export class CodeGen {
     return unsigned ? UINT : INT;
   }
 
+  /** The type of `c ? a : b`, from the types of its two arms. */
+  private joinArms(a: Type, b: Type, e: Extract<Expr, { k: "cond" }>): Type {
+    if (isInteger(a) && isInteger(b)) return staysUnsigned(a) || staysUnsigned(b) ? UINT : INT;
+    if (a.k === "void" && b.k === "void") return VOID;
+    if (a.k === "struct" && a === b) return a;
+    const zero = (x: Expr) => x.k === "num" && x.v === 0;
+    if (isPtr(a) && isPtr(b)) {
+      if (same(a.to, b.to) || b.to.k === "void") return a;
+      if (a.to.k === "void") return b;
+    }
+    if (isPtr(a) && zero(e.b)) return a;
+    if (isPtr(b) && zero(e.a)) return b;
+    return this.err(e.line, `The two sides of ? : must have the same type, but they are ${typeName(a)} and ${typeName(b)}`);
+  }
+
   /** Evaluate an expression. The result is left in a0 and its type is returned. */
   private expr(e: Expr): Type {
     switch (e.k) {
@@ -588,7 +669,6 @@ export class CodeGen {
       }
       case "addr": {
         const t = this.addr(e.e);
-        if (t.k === "array") this.err(e.line, "Taking the address of a whole array is not supported. The array's name already is its address.");
         return ptr(t);
       }
       case "unary": {
@@ -603,6 +683,19 @@ export class CodeGen {
         const rt = this.rvalue(e.r);
         this.pop("t0", e.line);
         return this.binop(e.op, lt, rt, e.line);
+      }
+      case "cond": {
+        const ta = this.scratch(() => this.expr(e.a)), tb = this.scratch(() => this.expr(e.b));
+        const type = this.joinArms(ta, tb, e);
+        const elseL = this.fresh("else"), endL = this.fresh("endcond");
+        this.rvalue(e.cond);
+        this.emit(`beqz a0, ${elseL}`, e.line);
+        this.expr(e.a);
+        this.emit(`j ${endL}`, e.line);
+        this.label(elseL);
+        this.expr(e.b);
+        this.label(endL);
+        return type;
       }
       case "logic": {
         const short = this.fresh(e.op === "&&" ? "false" : "true"), end = this.fresh("endlogic");
