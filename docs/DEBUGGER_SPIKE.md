@@ -131,12 +131,12 @@ than gcc's.
 
 ## The C subset today
 
-Types: `int`, `char` (8 bits), `short` (16), `long` (the same as `int` here), each signed or `unsigned`, `void`, pointers to any of them (`int *`, `char **`, `void *`) and
-one-dimensional arrays, and `struct`. `const` is accepted and ignored. Pointers and `int` are 32 bits, as on the simulated machine.
+Types: `int`, `char` (8 bits), `short` (16), `long` (the same as `int` here), each signed or `unsigned`, `void`, pointers to any of them (`int *`, `char **`, `void *`),
+arrays of any number of dimensions, and `struct`. `const` is accepted and ignored. Pointers and `int` are 32 bits, as on the simulated machine.
 
 Integer rules follow C on a 32-bit machine: `char`, `short` and their unsigned forms are promoted to `int`; an operation
 is unsigned when a side is `unsigned int` (a shift looks at its left side only); `sizeof` is unsigned; a hex literal
-above `0x7fffffff` or one with `u` is unsigned. `long long` and floating point are not supported. There is no `?:` yet.
+above `0x7fffffff` or one with `u` is unsigned. `long long` and floating point are not supported.
 
 - Structs: defined outside functions; members may be scalars, pointers (including to the same struct), arrays or other
   structs, laid out and padded as C compilers do. `.` and `->`, `sizeof`, arrays of structs, nested brace initialisers,
@@ -144,9 +144,11 @@ above `0x7fffffff` or one with `u` is unsigned. `long long` and floating point a
   and no anonymous structs. A struct can be copied whole only up to 2048 bytes. An array inside a struct is not
   bounds-checked on its own: running past it reaches the next member without a fault.
 - Functions: up to 8 parameters (`int`, `char`, pointers, `int a[]` as a pointer), recursion, prototypes, any order.
-- Statements: declarations with initialisers and `{...}` lists, `if`/`else`, `while`, `for`, `break`, `continue`, `return`.
-- Operators: all arithmetic, bitwise, shift, comparison and logical ones (`&&` and `||` short-circuit); assignment and
-  compound assignment to variables, `*p` and `a[i]`; `++` and `--`; `&x`, `*p`, `a[i]`; casts; `sizeof`.
+- Statements: declarations with initialisers and `{...}` lists, `if`/`else`, `while`, `do`/`while`, `for`, `switch` with `case` and `default`, `break`, `continue`, `return`. A switch
+  falls through as in C; its case values are constants; a case that declares a variable needs its own braces; `case` labels
+  stand directly in the switch body, so there is no Duff's device. `continue` inside a switch goes to the enclosing loop.
+- Operators: `c ? a : b` (both sides of one type, a pointer and `0`, or `void *`), all arithmetic, bitwise, shift, comparison and logical ones (`&&` and `||` short-circuit); assignment and
+  compound assignment to variables, `*p` and `a[i]`; `++` and `--`; `&x`, `*p`, `a[i]`, `&a` for a whole array; casts; `sizeof`.
 - Pointer arithmetic is scaled by the size of what the pointer points to; `p - q` gives an element count; pointers
   compare as unsigned numbers.
 - Strings: literals live in read-only memory (adjacent ones join, equal ones are shared); `char s[] = "..."` makes a
@@ -157,8 +159,14 @@ above `0x7fffffff` or one with `u` is unsigned. `long long` and floating point a
 - Type checking follows what gcc rejects or warns about: an integer is not a pointer, `int *` is not `char *`
   (`void *` converts either way, `0` and `NULL` are null pointers), and the error says to use a cast on purpose.
 
-Still to come: `?:`, `switch`, `do`, arrays of arrays, `static`, `&` of a whole array.
-Each gives a clear "not supported yet" message.
+- Arrays of arrays: `int g[2][3]`, `g[i][j]`, `sizeof g[0]`, `{{1, 2, 3}, {4, 5, 6}}`, `char names[2][4] = {"ab", "cde"}`, and a
+  parameter `int m[][3]` (only the first size may be empty). Write every inner brace: `{1, 2, 3, 4}` for a 2 by 2 array
+  is refused. `g[i][j]` is bounds-checked against all of `g`, so running past a row stays quiet until it leaves the array.
+  There is no declarator for a pointer to an array such as `int (*p)[3]`; `&a` can be cast to `int *`.
+- `static`: a static local is kept in the data image, starts as written once, and is listed with the globals. `static` on a
+  global or a function is accepted and changes nothing, as there is one source file.
+
+Still not supported, each with a clear message: `typedef`, `enum`, `union`, `goto`, `float` and `double`.
 
 Known limits: a conditional branch reaches 4 KiB, so a single very large function can fail to assemble (the fix is an
 inverted branch plus `jal`); the generated code is unoptimised; pointers are 4 bytes, where gcc on a PC uses 8, so
@@ -338,4 +346,5 @@ freed at line 14: dangling`).
 
 ## Next
 
-1. Debug challenges and lessons (roadmap item 9): predict the heap, and find the memory bug, with numbers from the simulator.
+1. Debugger lessons (rest of roadmap item 9).
+2. C++ or Python, now that the C gaps are closed.
