@@ -72,10 +72,17 @@ export function same(a: Type, b: Type): boolean {
   return a.k === "struct" ? a === b : true;
 }
 
+/** The element type of a (possibly multi-dimensional) array, and its sizes written as `[2][3]`. */
+const dims = (t: Type): [Type, string] => {
+  let d = "";
+  while (t.k === "array") { d += `[${t.n < 0 ? "" : t.n}]`; t = t.of; }
+  return [t, d];
+};
+
 export function typeName(t: Type): string {
   switch (t.k) {
-    case "ptr": return `${typeName(t.to)}*`;
-    case "array": return `${typeName(t.of)}[${t.n < 0 ? "" : t.n}]`;
+    case "ptr": { const [b, d] = dims(t.to); return d ? `${typeName(b)} (*)${d}` : `${typeName(t.to)}*`; }
+    case "array": { const [b, d] = dims(t); return typeName(b) + d; }
     case "struct": return `struct ${t.tag}`;
     case "void": return "void";
     default: return t.unsigned ? `unsigned ${t.k}` : t.k;
