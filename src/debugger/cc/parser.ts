@@ -9,6 +9,7 @@ export type Expr =
   | { k: "call"; name: string; args: Expr[]; line: number }
   | { k: "unary"; op: "-" | "!" | "~"; e: Expr; line: number }
   | { k: "bin"; op: string; l: Expr; r: Expr; line: number }
+  | { k: "cond"; cond: Expr; a: Expr; b: Expr; line: number }
   | { k: "logic"; op: "&&" | "||"; l: Expr; r: Expr; line: number }
   | { k: "assign"; op: string; target: Expr; e: Expr; line: number }
   | { k: "incdec"; op: "++" | "--"; prefix: boolean; target: Expr; line: number }
@@ -22,12 +23,16 @@ export type Expr =
   | { k: "sizeofE"; e: Expr; line: number };
 
 export type Init = { k: "expr"; e: Expr } | { k: "list"; items: Init[]; line: number };
-export interface DeclItem { name: string; type: Type; init: Init | null; line: number }
+export interface DeclItem { name: string; type: Type; init: Init | null; line: number; static?: boolean }
 export type Stmt =
   | { k: "decl"; items: DeclItem[]; line: number }
   | { k: "expr"; e: Expr; line: number }
   | { k: "if"; cond: Expr; then: Stmt; els: Stmt | null; line: number }
   | { k: "while"; cond: Expr; body: Stmt; line: number }
+  | { k: "do"; body: Stmt; cond: Expr; line: number }
+  /** `case 3:` and `default:` stay in the body of their switch, as marks between its statements. */
+  | { k: "case"; value: number | null; line: number }
+  | { k: "switch"; e: Expr; body: Stmt[]; line: number }
   | { k: "for"; init: Stmt | null; cond: Expr | null; step: Expr | null; body: Stmt; line: number }
   | { k: "return"; e: Expr | null; line: number }
   | { k: "break"; line: number }
@@ -42,6 +47,7 @@ export interface Unit { funcs: Func[]; globals: DeclItem[] }
 const LEVELS: string[][] = [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", ">", "<=", ">="], ["<<", ">>"], ["+", "-"], ["*", "/", "%"]];
 const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="]);
 const TYPE_WORDS = ["int", "char", "void", "short", "long", "signed", "unsigned", "const"];
+const elementOf = (t: Type): Type => (t.k === "array" ? elementOf(t.of) : t);
 const LVALUES = new Set(["var", "deref", "index", "member"]);
 
 class Parser {
@@ -131,25 +137,28 @@ class Parser {
   }
   /** Optional `[n]` or `[]` after a declared name. Returns the array type, or the type unchanged. */
   private suffix(t: Type, name: Token): Type {
-    if (!this.accept("[")) return t;
-    let n = -1;
-    if (!this.is("]")) {
-      const at = this.peek();
-      const v = constEval(this.expr());
-      if (v === null) this.fail("An array size must be a constant number such as 10", at);
-      if (v <= 0) this.fail(`The array "${name.text}" must have at least one element`, at);
-      n = v;
+    const sizes: number[] = [];
+    while (this.accept("[")) {
+      let n = -1;
+      if (!this.is("]")) {
+        const at = this.peek();
+        const v = constEval(this.expr());
+        if (v === null) this.fail("An array size must be a constant number such as 10", at);
+        if (v <= 0) this.fail(`The array "${name.text}" must have at least one element`, at);
+        n = v;
+      }
+      this.expect("]", "to close the array size");
+      if (n < 0 && sizes.length) this.fail(`Only the first size of "${name.text}" can be left empty`);
+      sizes.push(n);
     }
-    this.expect("]", "to close the array size");
-    if (this.is("[")) this.fail("Arrays of arrays are not supported yet. Use one dimension and compute the index, like a[i * 3 + j].");
-    return array(t, n);
+    return sizes.reduceRight((inner, n) => array(inner, n), t);
   }
   private declarator(base: Type): { name: Token; type: Type } {
     const t = this.stars(base);
     const name = this.ident("for the variable");
     const type = this.suffix(t, name);
     if (type.k === "void") this.fail(`"${name.text}" cannot be void. Use void * for a pointer to anything.`, name);
-    if (type.k === "array" && type.of.k === "void") this.fail(`"${name.text}" cannot be an array of void`, name);
+    if (type.k === "array" && elementOf(type).k === "void") this.fail(`"${name.text}" cannot be an array of void`, name);
     if (incomplete(type)) this.fail(`"${name.text}" uses a struct that is not defined yet. Define it first, or declare a pointer to it.`, name);
     return { name, type };
   }
@@ -180,6 +189,7 @@ class Parser {
   program(): Unit {
     const funcs: Func[] = [], globals: DeclItem[] = [];
     while (this.peek().kind !== "eof") {
+      this.accept("static");
       const start = this.peek();
       if (!this.typeStart()) this.fail(`Expected a type (int, char or void) to start a declaration, found "${start.text}"`);
       const base = this.baseType(true);
@@ -209,7 +219,8 @@ class Parser {
         if (this.accept("[")) {
           if (!this.is("]")) constEval(this.expr());
           this.expect("]", "to close the array parameter");
-          type = ptr(type);
+          // `int m[][3]` is a pointer to rows of 3: only the first size is dropped.
+          type = ptr(this.suffix(type, this.peek()));
         }
         if (type.k === "void") this.fail("A parameter cannot be void. Use void * for a pointer to anything.");
         params.push({ name: pname, type });
@@ -234,7 +245,7 @@ class Parser {
     return { k: "block", body, line: open.line, endLine: close.line };
   }
 
-  private decl(): Stmt {
+  private decl(): Extract<Stmt, { k: "decl" }> {
     const line = this.peek().line;
     return { k: "decl", items: this.declList(this.baseType()), line };
   }
@@ -242,7 +253,24 @@ class Parser {
   private stmt(): Stmt {
     const t = this.peek();
     if (this.is("{")) return this.block();
+    if (this.accept("static")) {
+      const d = this.decl();
+      d.items.forEach((i) => { i.static = true; });
+      this.expect(";", "after the declaration");
+      return d;
+    }
     if (this.typeStart()) { const d = this.decl(); this.expect(";", "after the declaration"); return d; }
+    if (this.is("case") || this.is("default")) this.fail(`"${t.text}" must stand directly inside the braces of a switch`);
+    if (this.accept("do")) {
+      const body = this.stmt();
+      this.expect("while", "after the body of do");
+      this.expect("(", "after while");
+      const cond = this.expr();
+      this.expect(")", "after the condition");
+      this.expect(";", "after do ... while (...)");
+      return { k: "do", body, cond, line: t.line };
+    }
+    if (this.accept("switch")) return this.switchStmt(t);
     if (this.accept("if")) {
       this.expect("(", "after if");
       const cond = this.expr();
@@ -281,14 +309,46 @@ class Parser {
     return { k: "expr", e, line: t.line };
   }
 
+  private switchStmt(t: Token): Stmt {
+    this.expect("(", "after switch");
+    const e = this.expr();
+    this.expect(")", "after the switch value");
+    const open = this.expect("{", "to start the body of the switch");
+    const body: Stmt[] = [];
+    while (!this.accept("}")) {
+      const at = this.peek();
+      if (at.kind === "eof") this.fail("This switch is never closed. Add a } at its end.", open);
+      if (this.accept("case")) {
+        const v = constEval(this.expr());
+        if (v === null) this.fail("A case value must be a constant such as 3 or 'a'", at);
+        this.expect(":", "after the case value");
+        body.push({ k: "case", value: v, line: at.line });
+      } else if (this.accept("default")) {
+        this.expect(":", "after default");
+        body.push({ k: "case", value: null, line: at.line });
+      } else if (this.typeStart() || this.is("static")) this.fail("Put braces around a case that declares a variable: case 1: { int x; ... }");
+      else body.push(this.stmt());
+    }
+    return { k: "switch", e, body, line: t.line };
+  }
+
   // ---- expressions
   private lvalue(e: Expr, tok: Token): Expr {
     if (!LVALUES.has(e.k)) this.fail("The left side of an assignment must be a variable, a dereference like *p, or an element like a[i]", tok);
     return e;
   }
 
+  private ternary(): Expr {
+    const c = this.binary(0);
+    const q = this.peek();
+    if (!this.accept("?")) return c;
+    const a = this.expr();
+    this.expect(":", "in the ? : expression");
+    return { k: "cond", cond: c, a, b: this.ternary(), line: q.line };
+  }
+
   private expr(): Expr {
-    const l = this.binary(0);
+    const l = this.ternary();
     const t = this.peek();
     if (t.kind === "op" && ASSIGN.has(t.text)) {
       this.lvalue(l, t);
