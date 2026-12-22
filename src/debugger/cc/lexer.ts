@@ -7,12 +7,12 @@ export class CompileError extends Error {
 export type TokKind = "num" | "str" | "id" | "kw" | "op" | "eof";
 export interface Token { kind: TokKind; text: string; value: number; line: number; col: number; str?: string; unsigned?: boolean }
 
-const KEYWORDS = new Set(["int", "char", "void", "const", "sizeof", "if", "else", "while", "for", "return", "break", "continue", "struct", "unsigned", "signed", "short", "long"]);
+const KEYWORDS = new Set(["int", "char", "void", "const", "sizeof", "if", "else", "while", "for", "return", "break", "continue", "struct", "unsigned", "signed", "short", "long", "static", "switch", "case", "default", "do"]);
 /** C features that are planned but not built yet. They get a clear message instead of a confusing syntax error. */
-const LATER = new Set(["float", "double", "union", "enum", "typedef", "static", "switch", "case", "default", "do", "goto"]);
+const LATER = new Set(["float", "double", "union", "enum", "typedef", "goto"]);
 const OPS3 = ["<<=", ">>="];
 const OPS2 = ["->", "==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>"];
-const OPS1 = "+-*/%<>=!&|^~(){}[];,.";
+const OPS1 = "+-*/%<>=!&|^~(){}[];,.?:";
 const ESCAPES: Record<string, number> = { n: 10, t: 9, r: 13, "0": 0, "\\": 92, "'": 39, '"': 34 };
 
 export function lex(src: string): Token[] {
@@ -57,7 +57,7 @@ export function lex(src: string): Token[] {
       const at = i;
       while (i < src.length && /\w/.test(src[i])) i++;
       const word = src.slice(at, i);
-      if (LATER.has(word)) err(`"${word}" is not supported yet. This compiler handles integer types, void, pointers, structs and one-dimensional arrays so far.`, at);
+      if (LATER.has(word)) err(`"${word}" is not supported yet. This compiler handles integer types, void, pointers, structs and arrays so far.`, at);
       push(KEYWORDS.has(word) ? "kw" : "id", word, 0, at);
       continue;
     }
