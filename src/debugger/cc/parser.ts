@@ -1,6 +1,6 @@
 import { constEval } from "./consteval";
 import { CompileError, lex, type Token } from "./lexer";
-import { CHAR, INT, SHORT, UCHAR, UINT, USHORT, VOID, array, defineStruct, incomplete, ptr, struct, typeName, type StructType, type Type } from "./types";
+import { CHAR, INT, SHORT, UCHAR, UINT, USHORT, VOID, array, defineStruct, incomplete, ptr, same, struct, typeName, type StructType, type Type } from "./types";
 
 export type Expr =
   | { k: "num"; v: number; line: number; unsigned?: boolean }
@@ -53,6 +53,8 @@ const LVALUES = new Set(["var", "deref", "index", "member"]);
 class Parser {
   private p = 0;
   private structs = new Map<string, StructType>();
+  /** Names given by `typedef`. They can only be written outside functions, so one table serves the whole file. */
+  private typedefs = new Map<string, Type>();
   constructor(private t: Token[]) {}
 
   private peek = (o = 0) => this.t[Math.min(this.p + o, this.t.length - 1)];
@@ -68,7 +70,12 @@ class Parser {
     if (this.peek().kind !== "id") this.fail(`Expected a name ${why}, found "${this.peek().text}"`);
     return this.next();
   }
-  private typeStart = (o = 0) => this.is("struct", o) || TYPE_WORDS.some((w) => this.is(w, o));
+  private typedefName = (o = 0) => this.peek(o).kind === "id" && this.typedefs.has(this.peek(o).text);
+  private typeStart = (o = 0) => this.is("struct", o) || this.typedefName(o) || TYPE_WORDS.some((w) => this.is(w, o));
+  /** A variable, parameter or function may not reuse a type's name: `(name) * x` would then have two readings. */
+  private notType(name: Token) {
+    if (this.typedefs.has(name.text)) this.fail(`"${name.text}" is the name of a type (from typedef). Choose another name.`, name);
+  }
 
   // ---- types and declarators
   private baseType(define = false): Type {
@@ -77,6 +84,11 @@ class Parser {
       const s = this.structType(define);
       while (this.accept("const")) { /* ignored */ }
       return s;
+    }
+    if (this.typedefName()) {
+      const t = this.typedefs.get(this.next().text)!;
+      while (this.accept("const")) { /* ignored */ }
+      return t;
     }
     const first = this.peek();
     const words: string[] = [];
@@ -102,29 +114,53 @@ class Parser {
   }
   /** After the word `struct`: its name, and its definition where one is allowed. */
   private structType(define: boolean): StructType {
-    const name = this.ident("after struct, like struct Node");
-    let s = this.structs.get(name.text);
-    if (!s) this.structs.set(name.text, (s = struct(name.text)));
+    const keyword = this.t[this.p - 1];
+    const name = this.peek().kind === "id" ? this.next() : null;
+    if (!name && !this.is("{")) this.fail(`Expected a name after struct, like struct Node, found "${this.peek().text}"`);
+    let s = name ? this.structs.get(name.text) : undefined;
+    if (!s) {
+      s = struct(name?.text ?? "");
+      if (name) this.structs.set(name.text, s);
+    }
     if (!this.is("{")) return s;
-    if (!define) this.fail("Define a struct outside any function, then use it by its name", name);
-    if (s.size) this.fail(`struct ${name.text} is defined twice`, name);
+    const at = name ?? keyword;
+    const label = name ? `struct ${name.text}` : "This struct";
+    if (!define) this.fail("Define a struct outside any function, then use it by its name", at);
+    if (s.size) this.fail(`${label} is defined twice`, at);
     const open = this.next();
     const members: { name: string; type: Type }[] = [];
     while (!this.accept("}")) {
       if (this.peek().kind === "eof") this.fail("This struct is never closed. Add }; at its end.", open);
-      if (!this.typeStart()) this.fail(`Expected a type for a member of struct ${name.text}, found "${this.peek().text}"`);
+      if (!this.typeStart()) this.fail(`Expected a type for a struct member, found "${this.peek().text}"`);
       const base = this.baseType();
       do {
         const d = this.declarator(base);
         if (d.type.k === "array" && d.type.n < 0) this.fail(`The member "${d.name.text}" needs a size`, d.name);
-        if (members.some((m) => m.name === d.name.text)) this.fail(`struct ${name.text} has two members called "${d.name.text}"`, d.name);
+        if (members.some((m) => m.name === d.name.text)) this.fail(`${label} has two members called "${d.name.text}"`, d.name);
         members.push({ name: d.name.text, type: d.type });
       } while (this.accept(","));
       this.expect(";", "after the member");
     }
-    if (!members.length) this.fail(`struct ${name.text} needs at least one member`, name);
+    if (!members.length) this.fail(`${label} needs at least one member`, at);
     defineStruct(s, members);
     return s;
+  }
+  /** After the word `typedef`: a type, then one or more names for it, each with its own `*` and `[n]`. */
+  private typedef() {
+    if (!this.typeStart()) this.fail(`Expected a type after typedef, found "${this.peek().text}"`);
+    const base = this.baseType(true);
+    do {
+      const t = this.stars(base);
+      const name = this.ident("for the new type");
+      if (this.is("(")) this.fail("Function types and function pointers are not supported", name);
+      const type = this.suffix(t, name);
+      if (type.k === "array" && type.n < 0) this.fail(`The type "${name.text}" needs a size`, name);
+      const have = this.typedefs.get(name.text);
+      if (have && !same(have, type)) this.fail(`"${name.text}" is already the name of a different type`, name);
+      if (type.k === "struct" && !type.tag) type.alias ??= name.text;
+      this.typedefs.set(name.text, type);
+    } while (this.accept(","));
+    this.expect(";", "after the typedef");
   }
   private stars(base: Type): Type {
     let t = base;
@@ -180,6 +216,7 @@ class Parser {
     const items: DeclItem[] = [];
     do {
       const { name, type } = this.declarator(base);
+      this.notType(name);
       items.push({ name: name.text, type, init: this.init(), line: name.line });
     } while (this.accept(","));
     return items;
@@ -189,6 +226,7 @@ class Parser {
   program(): Unit {
     const funcs: Func[] = [], globals: DeclItem[] = [];
     while (this.peek().kind !== "eof") {
+      if (this.accept("typedef")) { this.typedef(); continue; }
       this.accept("static");
       const start = this.peek();
       if (!this.typeStart()) this.fail(`Expected a type (int, char or void) to start a declaration, found "${start.text}"`);
@@ -197,7 +235,11 @@ class Parser {
       const save = this.p;
       const t = this.stars(base);
       const name = this.ident("for the function or variable");
-      if (this.is("(")) funcs.push(this.func(t, name, start.line));
+      this.notType(name);
+      if (this.is("(")) {
+        if (t.k === "array") this.fail(`"${name.text}" cannot return an array. Return a pointer to its first element.`, name);
+        funcs.push(this.func(t, name, start.line));
+      }
       else {
         this.p = save;
         globals.push(...this.declList(base));
@@ -215,6 +257,7 @@ class Parser {
       do {
         if (!this.typeStart()) this.fail(`Expected a type for a parameter (int, char, or a pointer), found "${this.peek().text}"`);
         let type = this.stars(this.baseType());
+        if (this.peek().kind === "id") this.notType(this.peek());
         const pname = this.peek().kind === "id" ? this.next().text : "";
         if (this.accept("[")) {
           if (!this.is("]")) constEval(this.expr());
@@ -222,6 +265,8 @@ class Parser {
           // `int m[][3]` is a pointer to rows of 3: only the first size is dropped.
           type = ptr(this.suffix(type, this.peek()));
         }
+        // A parameter of an array type, as in `int f(Row r)`, is a pointer to the first element.
+        if (type.k === "array") type = ptr(type.of);
         if (type.k === "void") this.fail("A parameter cannot be void. Use void * for a pointer to anything.");
         params.push({ name: pname, type });
       } while (this.accept(","));
@@ -253,6 +298,7 @@ class Parser {
   private stmt(): Stmt {
     const t = this.peek();
     if (this.is("{")) return this.block();
+    if (this.is("typedef")) this.fail("Write typedef outside any function");
     if (this.accept("static")) {
       const d = this.decl();
       d.items.forEach((i) => { i.static = true; });
