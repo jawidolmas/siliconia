@@ -43,7 +43,7 @@ describe("structs in compiled C", () => {
     expect(message(`${P}int main() { struct P *p; return p.x; }`)).toContain("Use -> on a pointer");
     expect(message(`${P}int main() { struct P p; return p->x; }`)).toContain("needs a pointer to a struct");
     expect(message(`${P}int main() { struct P p; print_int(p); return 0; }`)).toContain("A whole struct P cannot be used here");
-    expect(message(`${P}void f(struct P p) {}\nint main() { return 0; }`)).toContain("Pass a pointer");
+    expect(message(`${P}void f(struct P p) {}\nint main() { f(1); return 0; }`)).toContain("cannot be copied into struct P");
     expect(message("int main() { struct Q q; return 0; }")).toContain("not defined yet");
     expect(message("struct S { struct S inner; };\nint main() { return 0; }")).toContain("not defined yet");
     expect(message(`${P}struct R { int x; int y; };\nint main() { struct P a; struct R b; a = b; return 0; }`)).toContain("cannot be copied into struct P");
