@@ -15,9 +15,10 @@ export type Type =
 export interface Field { name: string; type: Type; offset: number }
 /**
  * One `struct Name`. A single object stands for each tag, filled in when the definition is read, so a struct can
- * hold pointers to itself. `size` is 0 while the struct is only declared.
+ * hold pointers to itself. `size` is 0 while the struct is only declared. A struct written without a name has an
+ * empty `tag`, and takes the `alias` of the first `typedef` that names it.
  */
-export interface StructType { k: "struct"; tag: string; fields: Field[]; size: number; align: number }
+export interface StructType { k: "struct"; tag: string; fields: Field[]; size: number; align: number; alias?: string }
 
 export const INT: Type = { k: "int" };
 export const CHAR: Type = { k: "char" };
@@ -83,7 +84,7 @@ export function typeName(t: Type): string {
   switch (t.k) {
     case "ptr": { const [b, d] = dims(t.to); return d ? `${typeName(b)} (*)${d}` : `${typeName(t.to)}*`; }
     case "array": { const [b, d] = dims(t); return typeName(b) + d; }
-    case "struct": return `struct ${t.tag}`;
+    case "struct": return t.tag ? `struct ${t.tag}` : t.alias ?? "struct (no name)";
     case "void": return "void";
     default: return t.unsigned ? `unsigned ${t.k}` : t.k;
   }
