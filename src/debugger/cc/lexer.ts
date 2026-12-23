@@ -7,9 +7,9 @@ export class CompileError extends Error {
 export type TokKind = "num" | "str" | "id" | "kw" | "op" | "eof";
 export interface Token { kind: TokKind; text: string; value: number; line: number; col: number; str?: string; unsigned?: boolean }
 
-const KEYWORDS = new Set(["int", "char", "void", "const", "sizeof", "if", "else", "while", "for", "return", "break", "continue", "struct", "unsigned", "signed", "short", "long", "static", "switch", "case", "default", "do"]);
+const KEYWORDS = new Set(["int", "char", "void", "const", "sizeof", "if", "else", "while", "for", "return", "break", "continue", "struct", "unsigned", "signed", "short", "long", "static", "switch", "case", "default", "do", "typedef"]);
 /** C features that are planned but not built yet. They get a clear message instead of a confusing syntax error. */
-const LATER = new Set(["float", "double", "union", "enum", "typedef", "goto"]);
+const LATER = new Set(["float", "double", "union", "enum", "goto"]);
 const OPS3 = ["<<=", ">>="];
 const OPS2 = ["->", "==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>"];
 const OPS1 = "+-*/%<>=!&|^~(){}[];,.?:";
