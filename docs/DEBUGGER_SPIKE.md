@@ -140,8 +140,8 @@ above `0x7fffffff` or one with `u` is unsigned. `long long` and floating point a
 
 - Structs: defined outside functions; members may be scalars, pointers (including to the same struct), arrays or other
   structs, laid out and padded as C compilers do. `.` and `->`, `sizeof`, arrays of structs, nested brace initialisers,
-  and whole-struct copy by `=`. Passing or returning a struct by value is not supported: pass a pointer. No `typedef`
-  and no anonymous structs. A struct can be copied whole only up to 2048 bytes. An array inside a struct is not
+  and whole-struct copy by `=`. Structs are passed and returned by value (see below). A struct can be copied whole only up
+  to 2048 bytes. An array inside a struct is not
   bounds-checked on its own: running past it reaches the next member without a fault.
 - Functions: up to 8 parameters (`int`, `char`, pointers, `int a[]` as a pointer), recursion, prototypes, any order.
 - Statements: declarations with initialisers and `{...}` lists, `if`/`else`, `while`, `do`/`while`, `for`, `switch` with `case` and `default`, `break`, `continue`, `return`. A switch
@@ -166,7 +166,15 @@ above `0x7fffffff` or one with `u` is unsigned. `long long` and floating point a
 - `static`: a static local is kept in the data image, starts as written once, and is listed with the globals. `static` on a
   global or a function is accepted and changes nothing, as there is one source file.
 
-Still not supported, each with a clear message: `typedef`, `enum`, `union`, `goto`, `float` and `double`.
+- `typedef`: outside functions, for any type above, including `typedef struct { ... } Name;`, `typedef struct Node Node;`
+  and array types. A variable or function cannot reuse a type's name.
+- Structs by value: the caller passes the struct's address and the function copies it into its own frame, so the
+  debugger shows the parameter as a separate variable. For a struct result the caller keeps room in its frame and passes
+  that address in `a0`, so such a function takes at most 7 parameters. That room has no name in the panels. A member of
+  a returned struct can be read (`make().x`) but not changed. Unlike a real RISC-V compiler, small structs are not
+  passed in registers. A fault while reading the argument (`f(*p)` with `p` null) is reported at the function's line.
+
+Still not supported, each with a clear message: function pointers, compound literals such as `(Point){1, 2}`, `enum`, `union`, `goto`, `float` and `double`.
 
 Known limits: a conditional branch reaches 4 KiB, so a single very large function can fail to assemble (the fix is an
 inverted branch plus `jal`); the generated code is unoptimised; pointers are 4 bytes, where gcc on a PC uses 8, so
@@ -347,4 +355,4 @@ freed at line 14: dangling`).
 ## Next
 
 1. Debugger lessons (rest of roadmap item 9).
-2. C++ or Python, now that the C gaps are closed.
+2. C++ or Python, now that the planned C gaps are closed.
