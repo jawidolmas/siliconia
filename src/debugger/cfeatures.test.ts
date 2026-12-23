@@ -21,6 +21,7 @@ const PROGRAMS: [string, string, string][] = [
   ["arrays of arrays", "#include <stdio.h>\nint m[3][3];\nint trace(int a[][3], int n) {\n  int t = 0, i;\n  for (i = 0; i < n; i++) t += a[i][i];\n  return t;\n}\nint main(void) {\n  int g[2][3] = {{1, 2, 3}, {4, 5, 6}};\n  char names[2][4] = {\"ab\", \"cde\"};\n  int i, j, s = 0;\n  for (i = 0; i < 2; i++) for (j = 0; j < 3; j++) s += g[i][j] * (i + 1);\n  printf(\"%d\\n\", s);\n  g[1][2] = 60;\n  int *p = &g[1][0];\n  printf(\"%d %d %d %d\\n\", g[1][2], p[1], (int)sizeof g, (int)sizeof g[0]);\n  for (i = 0; i < 3; i++) for (j = 0; j < 3; j++) m[i][j] = i * 3 + j;\n  printf(\"%d %d\\n\", trace(m, 3), m[2][1]);\n  printf(\"%s %c\\n\", names[1], names[0][1]);\n  printf(\"%d\\n\", *(*(g + 1) + 2));\n  return 0;\n}\n", "36\n60 5 24 12\n12 7\ncde b\n60\n"],
   ["static variables", "#include <stdio.h>\nstatic int base = 3;\nstatic int next(void) { static int c = 10; c++; return c; }\nint tally(int k) { static int total; total += k; return total + base; }\nint main(void) {\n  int a = next(); int b = next(); int c = next();\n  printf(\"%d %d %d\\n\", a, b, c);\n  int t1 = tally(5); int t2 = tally(7);\n  printf(\"%d %d\\n\", t1, t2);\n  int i;\n  for (i = 0; i < 3; i++) { static int hits = 100; hits += i; if (i == 2) printf(\"%d\\n\", hits); }\n  return 0;\n}\n", "11 12 13\n8 15\n103\n"],
   ["the address of a whole array", "#include <stdio.h>\nint main(void) {\n  int a[3] = {7, 8, 9};\n  int *p = (int *)&a;\n  printf(\"%d %d %d\\n\", p[2], (int)((char *)&a - (char *)a), (int)sizeof(*&a));\n  return 0;\n}\n", "9 0 12\n"],
+  ["typedef and structs passed and returned by value", "#include <stdio.h>\ntypedef struct { int x; int y; } Point;\ntypedef struct Rect { Point min; Point max; } Rect;\ntypedef unsigned char byte, *bytes;\ntypedef int Row[3];\ntypedef struct Node Node;\nstruct Node { int value; Node *next; };\nstruct Name { char s[6]; };\nPoint add(Point a, Point b) { Point r = {a.x + b.x, a.y + b.y}; return r; }\nRect grow(Rect r, int by) { r.min.x -= by; r.max.x += by; return r; }\nvoid spoil(Point p) { p.x = 100; }\nstruct Name upper(struct Name n) { int i; for (i = 0; n.s[i]; i++) n.s[i] -= 32; return n; }\nPoint fib(int n) { Point p = {0, 1}; if (n == 0) return p; p = fib(n - 1); Point q = {p.y, p.x + p.y}; return q; }\nint sum(Row r) { return r[0] + r[1] + r[2]; }\nint main(void) {\n  Point a = {1, 2}, b = {10, 20};\n  Point c = add(a, b);\n  printf(\"%d %d\\n\", c.x, c.y);\n  printf(\"%d %d\\n\", add(add(a, b), add(c, c)).x, add(a, b).y);\n  spoil(a);\n  printf(\"%d\\n\", a.x);\n  Rect r = {{0, 0}, {5, 5}};\n  Rect g = grow(r, 2);\n  printf(\"%d %d %d %d\\n\", r.min.x, r.max.x, g.min.x, g.max.x);\n  struct Name n = {\"abc\"};\n  struct Name u = upper(n);\n  printf(\"%s %s %s\\n\", n.s, u.s, upper(n).s);\n  printf(\"%d %d\\n\", fib(10).x, fib(10).y);\n  Row row = {4, 5, 6};\n  byte k = 300;\n  bytes pk = &k;\n  printf(\"%d %d %d %d\\n\", sum(row), (int)sizeof(Row), *pk, (int)sizeof(Point));\n  Node second = {2, 0}, first = {1, &second};\n  Point d;\n  d = c = add(c, (a.x ? a : b));\n  printf(\"%d %d \", first.next->value, d.x);\n  printf(\"%d\\n\", (d = b).y);\n  return 0;\n}\n", "11 22\n33 22\n1\n0 5 -2 7\nabc ABC ABC\n55 89\n15 12 44 8\n2 12 20\n"],
 ];
 
 describe("C features beyond the first subset", () => {
@@ -35,6 +36,27 @@ describe("C features beyond the first subset", () => {
   it("keeps a static local in the data image, where the debugger lists it", () => {
     const c = compile("int f(void) { static int n = 4; return ++n; } int main(void) { return f(); }");
     expect(c.program.debug!.globals.map((g) => g.name)).toContain("n");
+  });
+
+  it("copies a large struct argument and result, past the reach of one load offset", () => {
+    const big = "typedef struct { int a[400]; char tail; } Big;\n";
+    expect(run(`${big}Big touch(Big b) { b.a[399] += 1; b.tail = 'z'; return b; }
+int main(void) { int pad[500]; Big x; pad[0] = 0; x.a[399] = 7; x.tail = 'a'; Big y = touch(x); printf("%d %d %c%c", x.a[399], y.a[399], x.tail, y.tail); return pad[0]; }`)).toBe("7 8 az");
+  });
+
+  it("refuses misuse of types and temporary structs", () => {
+    const p = "typedef struct { int x; } P;\nP make(void) { P p = {1}; return p; }\n";
+    const main = (body: string) => message(`${p}int main(void) { ${body} return 0; }`);
+    expect(main("make().x = 2;")).toMatch(/temporary copy/);
+    expect(main("make().x++;")).toMatch(/temporary copy/);
+    expect(main("int *q = &make().x;")).toMatch(/temporary copy/);
+    expect(main("int n = make();")).toMatch(/whole P cannot be used/);
+    expect(main("int P = 1;")).toMatch(/name of a type/);
+    expect(main("typedef int T;")).toMatch(/outside any function/);
+    expect(message("typedef int T; typedef char T; int main(void) { return 0; }")).toMatch(/already the name of a different type/);
+    expect(message("typedef struct Q Q; void f(Q q) {} int main(void) { return 0; }")).toMatch(/not defined/);
+    expect(message(`${p}P f(int a, int b, int c, int d, int e, int g, int h, int i) { return make(); }\nint main(void) { return 0; }`)).toMatch(/at most 7/);
+    expect(message(`${p}P main(void) { return make(); }`)).toMatch(/returns int/);
   });
 
   it("refuses misuse with a clear message", () => {
