@@ -27,6 +27,8 @@ type Sym = { kind: "local"; off: number; type: Type; info: VarInfo } | { kind: "
 /** One scalar inside a variable and what it starts as. */
 interface Leaf { off: number; type: Type; value: Expr | number }
 const LVALUE_KINDS = new Set(["var", "deref", "index", "member"]);
+/** False for a member of a struct that only exists as a temporary value, such as `make().x`. It cannot be changed. */
+const isObject = (e: Expr): boolean => (e.k === "member" ? e.arrow || isObject(e.base) : LVALUE_KINDS.has(e.k));
 /** `cont` is null in a switch that is not inside a loop. */
 interface Loop { brk: string; cont: string | null }
 /** A variable whose scope is known only as labels until the program is assembled. */
@@ -64,6 +66,10 @@ export class CodeGen {
   private loops: Loop[] = [];
   private frame = 8;
   private fn!: Func;
+  /** In a function that returns a struct: the slot holding where the caller wants the result. */
+  private retSlot = 0;
+  /** The caller's room for the struct each call returns, one per place in the source. */
+  private temps = new Map<Expr, number>();
 
   constructor(private unit: Unit) {}
 
@@ -93,8 +99,10 @@ export class CodeGen {
   private register(f: Func) {
     if (Object.hasOwn(BUILTINS, f.name)) this.err(f.line, `"${f.name}" is a built-in function and cannot be redefined`);
     const params = f.params.map((p) => p.type);
-    if (f.ret.k === "struct") this.err(f.line, `Returning a struct by value is not supported yet. Return a pointer: struct ${f.ret.tag} *`);
-    for (const p of params) if (p.k === "struct") this.err(f.line, `Passing a struct by value is not supported yet. Pass a pointer: struct ${p.tag} *`);
+    if (f.ret.k === "struct") {
+      if (f.name === "main") this.err(f.line, '"main" returns int, not a struct');
+      if (params.length > 7) this.err(f.line, `"${f.name}" returns a struct, which uses one register, so it can take at most 7 parameters`);
+    }
     const have = this.sigs.get(f.name);
     if (!have) { this.sigs.set(f.name, { ret: f.ret, params, defined: !!f.body, line: f.line }); return; }
     if (!same(have.ret, f.ret) || have.params.length !== params.length || params.some((p, i) => !same(p, have.params[i]))) {
@@ -211,6 +219,13 @@ export class CodeGen {
     this.openScope();
     this.loops = [];
     this.frame = 8;
+    this.retSlot = 0;
+    if (f.ret.k === "struct") {
+      this.complete(f.ret, f.line);
+      this.frame += 4;
+      this.retSlot = -this.frame;
+    }
+    f.params.forEach((p) => { if (p.type.k === "struct") this.complete(p.type, f.line); });
     const slots = f.params.map((p) => this.declare(p.name, p.type, f.line, "param"));
     // Parameters are in scope once the prologue has stored them.
     this.fnVars.forEach((v) => this.label(v.from));
@@ -228,7 +243,14 @@ export class CodeGen {
     L("addi s0, sp, 16", f.line);
     if (n - 16 > 2048) { L(`li t0, ${n - 16}`, f.line); L("sub sp, sp, t0", f.line); }
     else if (n > 16) L(`addi sp, sp, -${n - 16}`, f.line);
-    slots.forEach((s, i) => this.storeInto(this.out, s.off, st(s.type), `a${i}`, f.line));
+    // A struct result: a0 holds the address to write it to, so the parameters start at a1.
+    const shift = this.retSlot ? 1 : 0;
+    if (shift) this.storeInto(this.out, this.retSlot, "sw", "a0", f.line);
+    slots.forEach((s, i) => {
+      const reg = `a${i + shift}`;
+      if (s.type.k === "struct") this.copyParam(s.type, reg, s.off, f.line);
+      else this.storeInto(this.out, s.off, st(s.type), reg, f.line);
+    });
     const bodyAt = `.Lbody_${f.name}`;
     this.out.push({ text: `${bodyAt}:` });
     this.out.push(...this.cur);
@@ -237,6 +259,32 @@ export class CodeGen {
     this.out.push({ text: `${leaveAt}:` });
     for (const t of ["mv sp, s0", "mv s0, t0", "ret"]) L(t, f.endLine);
     this.funcVars.push({ name: f.name, frameAt, bodyAt, leaveAt, vars: this.fnVars });
+  }
+
+  private complete(t: StructType, line: number) {
+    if (!t.size) this.err(line, `${typeName(t)} is not defined, so it cannot be passed or returned by value`);
+    this.copyable(t, line);
+  }
+  private copyable(t: StructType, line: number) {
+    if (t.size > 2048) this.err(line, `${typeName(t)} is too large to copy whole (${t.size} bytes, the limit is 2048). Pass a pointer, or copy its members.`);
+  }
+  /** A struct parameter arrives as an address. The function copies it into its own frame, so changes stay local. */
+  private copyParam(t: StructType, from: string, off: number, line: number) {
+    for (let i = 0; i < t.size; i += t.align) {
+      this.out.push({ text: `${t.align === 1 ? "lb" : t.align === 2 ? "lh" : "lw"} t1, ${i}(${from})`, line });
+      const store = t.align === 1 ? "sb" : t.align === 2 ? "sh" : "sw";
+      if (fits(off + i)) this.out.push({ text: `${store} t1, ${off + i}(s0)`, line });
+      else this.out.push({ text: `li t2, ${off + i}`, line }, { text: "add t2, s0, t2", line }, { text: `${store} t1, 0(t2)`, line });
+    }
+  }
+  /** Room in this frame for the struct that one call returns. */
+  private tempFor(e: Expr, t: StructType): number {
+    let off = this.temps.get(e);
+    if (off === undefined) {
+      this.frame += (t.size + 3) & ~3;
+      this.temps.set(e, (off = -this.frame));
+    }
+    return off;
   }
 
   private openScope() {
@@ -338,7 +386,7 @@ export class CodeGen {
   /** Copy a whole struct from the address in t0 to the address in a0. */
   private copy(t: StructType, line: number, bound?: VarInfo) {
     const unit = t.align;
-    if (t.size > 2048) this.err(line, `${typeName(t)} is too large to copy whole (${t.size} bytes, the limit is 2048). Copy its members.`);
+    this.copyable(t, line);
     for (let off = 0; off < t.size; off += unit) {
       this.emit(`${unit === 1 ? "lb" : unit === 2 ? "lh" : "lw"} t1, ${off}(t0)`, line);
       this.emit(`${unit === 1 ? "sb" : unit === 2 ? "sh" : "sw"} t1, ${off}(a0)`, line, bound);
@@ -402,7 +450,13 @@ export class CodeGen {
         const ret = this.fn.ret;
         if (s.e && ret.k === "void") this.err(s.line, `"${this.fn.name}" is void, so it cannot return a value`);
         if (!s.e && ret.k !== "void") this.err(s.line, `"${this.fn.name}" returns ${typeName(ret)}, so "return" needs a value`);
-        if (s.e) {
+        if (s.e && ret.k === "struct") {
+          this.structValue(ret, s.e);
+          this.emit("mv t0, a0", s.line);
+          // a0 ends up holding the caller's address again, which is what the call evaluates to.
+          this.emit(`lw a0, ${this.retSlot}(s0)`, s.line);
+          this.copy(ret, s.line);
+        } else if (s.e) {
           this.convert(ret, this.rvalue(s.e), s.e, "returned as");
           if (narrow(ret)) this.trunc("a0", ret, s.line);
         }
@@ -575,7 +629,8 @@ export class CodeGen {
           if (!isPtr(p) || p.to.k !== "struct") this.err(e.line, `-> needs a pointer to a struct, not ${typeName(p)}`);
           t = p.to;
         } else {
-          t = this.addr(e.base);
+          // A call, assignment or ?: that gives a struct leaves its address, so its members can be read.
+          t = LVALUE_KINDS.has(e.base.k) ? this.addr(e.base) : this.expr(e.base);
           if (t.k !== "struct") this.err(e.line, `. needs a struct, not ${typeName(t)}${isPtr(t) && t.to.k === "struct" ? ". Use -> on a pointer." : ""}`);
         }
         if (t.k !== "struct" || !t.size) this.err(e.line, `${typeName(t)} is not defined, so it has no members to use`);
@@ -587,6 +642,10 @@ export class CodeGen {
       }
       default: return this.err(e.line, "That is not something with an address. Use a variable, *p or a[i].");
     }
+  }
+
+  private needObject(e: Expr) {
+    if (e.k === "member" && !isObject(e)) this.err(e.line, "This struct is a temporary copy, so its members cannot be changed or pointed at. Store it in a variable first.");
   }
 
   /** Emit `a0 = x op y` where x and y are registers. */
@@ -668,6 +727,7 @@ export class CodeGen {
         return t;
       }
       case "addr": {
+        this.needObject(e.e);
         const t = this.addr(e.e);
         return ptr(t);
       }
@@ -710,6 +770,7 @@ export class CodeGen {
         return INT;
       }
       case "assign": {
+        this.needObject(e.target);
         const tt = this.scratch(() => this.addr(e.target));
         if (tt.k === "array") this.err(e.line, "Cannot assign to a whole array. Copy it element by element.");
         const bound = this.boundOf(e.target);
@@ -748,6 +809,7 @@ export class CodeGen {
         return tt;
       }
       case "incdec": {
+        this.needObject(e.target);
         const tt = this.scratch(() => this.addr(e.target));
         if (!isInteger(tt) && !isPtr(tt)) this.err(e.line, `${e.op} needs a number or a pointer, not ${typeName(tt)}`);
         const d = (e.op === "++" ? 1 : -1) * (isPtr(tt) ? this.elemSize(tt, e.line) : 1);
@@ -768,6 +830,7 @@ export class CodeGen {
         return tt;
       }
       case "cast": {
+        if (e.to.k === "array") this.err(e.line, `A value cannot be cast to the array type ${typeName(e.to)}`);
         if (e.to.k === "struct") this.err(e.line, `A value cannot be cast to ${typeName(e.to)}. Cast a pointer instead.`);
         this.rvalue(e.e);
         if (narrow(e.to)) this.trunc("a0", e.to, e.line);
@@ -789,11 +852,22 @@ export class CodeGen {
         if (!sig) this.err(e.line, `Function "${e.name}" is not defined`);
         const want = sig.params.length;
         if (e.args.length !== want) this.err(e.line, `"${e.name}" takes ${want} argument${want === 1 ? "" : "s"}, but ${e.args.length} ${e.args.length === 1 ? "was" : "were"} given`);
+        const result = sig.ret.k === "struct" ? sig.ret : null;
+        if (result) this.complete(result, e.line);
         e.args.forEach((a, i) => {
-          this.convert(sig.params[i], this.rvalue(a), a, "passed as");
+          const param = sig.params[i];
+          // A struct travels as its address, and the function called takes its own copy.
+          if (param.k === "struct") this.structValue(param, a);
+          else this.convert(param, this.rvalue(a), a, "passed as");
           this.push(e.line);
         });
-        for (let i = e.args.length - 1; i >= 0; i--) this.pop(`a${i}`, e.line);
+        const shift = result ? 1 : 0;
+        for (let i = e.args.length - 1; i >= 0; i--) this.pop(`a${i + shift}`, e.line);
+        if (result) {
+          const off = this.tempFor(e, result);
+          if (fits(off)) this.emit(`addi a0, s0, ${off}`, e.line);
+          else { this.emit(`li a0, ${off}`, e.line); this.emit("add a0, s0, a0", e.line); }
+        }
         if (b) {
           this.emit(`li a7, ${b.num}`, e.line);
           this.emit("ecall", e.line);
