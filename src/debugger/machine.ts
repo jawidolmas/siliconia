@@ -90,6 +90,8 @@ export const SYS_PRINT_UINT = 7;
 export const SYS_REALLOC = 8;
 export const SYS_NEW = 10;
 export const SYS_DELETE = 11;
+/** The size of the live block that starts at a0, or 0. `delete` asks before it runs destructors. */
+export const SYS_LIVE_SIZE = 12;
 export const SYS_EXIT = 93;
 
 const hex = (n: number) => "0x" + (n >>> 0).toString(16).padStart(8, "0");
@@ -520,6 +522,9 @@ export class Machine {
             rec.heap = { index: i, before: b, after: { ...b, state: "freed", freeStep: n, freePc: pc, freeLine: line }, brkBefore: this.brk, brkAfter: this.brk };
             ev("heap", "free", `${used} ${hex(p)}: ${b.size} byte${b.size === 1 ? "" : "s"} released`, {}, "runtime");
           }
+        } else if (num === SYS_LIVE_SIZE) {
+          const p = arg >>> 0;
+          setReg(10, this.blocks.find((b) => b.state === "live" && b.addr === p)?.size ?? 0);
         } else if (num === SYS_PRINT_STR) {
           let text = "";
           for (let p = arg >>> 0; ; p++) {
