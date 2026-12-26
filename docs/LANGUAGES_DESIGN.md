@@ -55,7 +55,7 @@ Each stage ships alone, with tests, docs and at least one reference program.
 | Stage | Adds | What the student sees | Main changes |
 | --- | --- | --- | --- |
 | 1 | `bool`, `nullptr`, references `T &`, `new`, `delete`, `new[]`, `delete[]` | A reference is an address; heap blocks say how they were made | lexer, parser, types, codegen; allocation kind in `Block`; fault `mismatched-free` |
-| 2 | `class` and `struct` with member functions, `this`, `public`/`private`, constructors, destructors | `this` as a hidden parameter; destructors running at the end of a scope | parser, codegen (destructors on `}`, `return`, `break`, `continue`), frame names |
+| 2 (done) | `class` and `struct` with member functions, `this`, `public`/`private`, constructors, destructors | `this` as a hidden parameter; destructors running at the end of a scope | parser, codegen (destructors on `}`, `return`, `break`, `continue`), frame names |
 | 3 | Function and constructor overloading, default arguments | Two functions with one name are two addresses | name mangling, shown demangled in every panel |
 | 4 | Single inheritance, `virtual`, `override`, virtual destructors | The vtable in read-only memory and the pointer to it inside the object | layout, indirect calls, pointer diagram |
 
