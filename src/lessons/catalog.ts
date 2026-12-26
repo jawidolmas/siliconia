@@ -1,7 +1,8 @@
 import type { Lesson } from "./types";
 
 /**
- * The ten lessons of docs/CURRICULUM_AND_PROGRESS.md, in curriculum order, then the two pipeline lessons of Phase 3.
+ * The ten lessons of docs/CURRICULUM_AND_PROGRESS.md, in curriculum order, then the two pipeline lessons of Phase 3 and
+ * the four debugger lessons of Phase 4.
  * Every number in a lesson is checked against the simulators in lessons.test.ts.
  * Review before release (step 11): compare each claim with Patterson and Hennessy, Computer Organization and Design,
  * RISC-V Edition. Chapter 2 covers signed and unsigned numbers and the arithmetic instructions. Chapter 4 covers the
@@ -635,8 +636,77 @@ const controlHazardsAndBranchPrediction: Lesson = {
   challenges: ["predict-pipeline-branch-flush", "pipeline-pick-branch-policy"],
 };
 
+const pointersAndAddresses: Lesson = {
+  id: "pointers-and-addresses",
+  title: "Pointers and addresses",
+  summary: "A pointer is a number that says where another value lives.",
+  concepts: ["pointers"],
+  requires: ["loads-and-stores"],
+  minutes: 8,
+  blocks: [
+    { kind: "text", body: "Every variable lives somewhere in memory, and that place has a number: its address. &x gives the address of x. A pointer is a variable that holds such an address.\n\n*p means: go to the address in p. Reading *p is a load. Writing *p is a store." },
+    { kind: "code", body: "int main(void) {\n  int x = 4;\n  int y = 10;\n  int *p = &x;\n  *p = *p + 1;\n  p = &y;\n  *p = x * 3;\n  return 0;\n}", caption: "One pointer, two targets." },
+    { kind: "predict", question: "What are x and y just before return?", answer: "x is 5 and y is 15. Line 5 changes x through p. Line 6 only moves p. Line 7 writes to y, using the new x." },
+    { kind: "text", body: "Arguments are copies. A function that receives an int cannot change the caller's variable. A function that receives its address can, because it stores through that address." },
+    { kind: "lab", lab: "debugger", task: "Paste the program into the debugger and step through it. Open Pointers and watch the arrow from p move from x to y." },
+  ],
+  challenges: ["predict-pointer-write", "predict-swap"],
+};
+
+const stackAndHeap: Lesson = {
+  id: "stack-and-heap",
+  title: "Stack and heap",
+  summary: "Who owns a piece of memory, how long it lives, and three ways to get that wrong.",
+  concepts: ["heap"],
+  requires: ["pointers-and-addresses"],
+  minutes: 10,
+  blocks: [
+    { kind: "text", body: "Local variables live on the stack. They appear when a function is called and are gone when it returns.\n\nHeap memory is asked for with malloc and lasts until you give it back with free. Only the pointer tells you where it is." },
+    { kind: "code", body: "int main(void) {\n  int *a = malloc(3 * sizeof(int));\n  int *b = a;\n  a = malloc(5 * sizeof(int));\n  free(a);\n  return 0;\n}", caption: "Two allocations and one free." },
+    { kind: "predict", question: "How many heap bytes are still live just before return, and which pointer can free them?", answer: "12 bytes, the first block. a no longer points to it, but b still does, so free(b) would release it. If b had not kept the address, the block would be leaked." },
+    { kind: "text", body: "Three mistakes follow from this. Use after free: reading or writing a block you gave back. Double free: giving it back twice. Leak: losing the last pointer to a block, so it can never be freed." },
+    { kind: "lab", lab: "debugger", task: "Run the program and watch the heap table. Then add free(a) a second time, or read a[0] after free, and read the fault message." },
+  ],
+  challenges: ["predict-heap-count", "bug-use-after-free", "bug-lost-block", "bug-double-free"],
+};
+
+const arraysAndBounds: Lesson = {
+  id: "arrays-and-bounds",
+  title: "Arrays and their bounds",
+  summary: "An array is a row of equal cells, and C does not stop you walking past the last one.",
+  concepts: ["arrays-bounds"],
+  requires: ["pointers-and-addresses"],
+  minutes: 8,
+  blocks: [
+    { kind: "text", body: "An array of 4 ints is 4 cells side by side, 16 bytes in all. a[i] means the cell i places after the start, so the address is the start plus 4 times i.\n\nThe valid indexes are 0 to 3." },
+    { kind: "code", body: "int main(void) {\n  int a[4];\n  int sum = 0;\n  for (int i = 0; i < 4; i++) {\n    a[i] = i * 2;\n    sum += a[i];\n  }\n  return sum;\n}", caption: "A loop that stays inside." },
+    { kind: "predict", question: "What does this program return? And which index would the loop reach if < became <=?", answer: "It returns 12, which is 0 + 2 + 4 + 6. With <= the loop also uses index 4, one past the end." },
+    { kind: "text", body: "Real C may not notice such a write. It can silently change a neighbouring value and fail much later. The debugger here keeps guard space around arrays and stops at the access itself." },
+    { kind: "lab", lab: "debugger", task: "Run the program, then change < to <= and run again. Find the line and the address in the fault message." },
+  ],
+  challenges: ["bug-off-by-one", "bug-stack-array"],
+};
+
+const linkedLists: Lesson = {
+  id: "linked-lists",
+  title: "Linked lists",
+  summary: "Blocks on the heap, chained by pointers, ending in NULL.",
+  concepts: ["linked-lists"],
+  requires: ["stack-and-heap"],
+  minutes: 10,
+  blocks: [
+    { kind: "text", body: "A node is a struct with a value and a pointer to the next node. The list is known only by its head. The last node's next is NULL, which means there is nothing more.\n\np->next is short for (*p).next." },
+    { kind: "code", body: "struct node { int value; struct node *next; };\nint main(void) {\n  struct node *head = NULL;\n  for (int i = 1; i <= 4; i++) {\n    struct node *n = malloc(sizeof(struct node));\n    n->value = i;\n    n->next = head;\n    head = n;\n  }\n  int front = head->value;\n  return front;\n}", caption: "Each new node goes in front." },
+    { kind: "predict", question: "What does the program return, and how many blocks are still live at the end?", answer: "It returns 4, because the last node added is at the head. All 4 blocks are still live: nothing calls free, so all of them leak." },
+    { kind: "text", body: "To walk a list, stop when the pointer is NULL. Following next from NULL reads address 0, which is never mapped. To free a list, save next before you free the node." },
+    { kind: "lab", lab: "debugger", task: "Run the program and open Pointers to see the chain being built one node at a time." },
+  ],
+  challenges: ["predict-list-sum", "bug-list-null"],
+};
+
 export const LESSONS: Lesson[] = [
   binaryTwosComplement, aluAndRegisters, loadsAndStores, controlFlow, singleCycleDatapath,
   debuggingDatapath, memoryHierarchyLocality, cacheMapping, associativityReplacementMisses, cachePerformance,
   pipeliningAndDataHazards, controlHazardsAndBranchPrediction,
+  pointersAndAddresses, stackAndHeap, arraysAndBounds, linkedLists,
 ];
