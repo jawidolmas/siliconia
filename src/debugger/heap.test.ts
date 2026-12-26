@@ -141,6 +141,15 @@ describe("heap bugs are caught exactly", () => {
     expect(under.message).toMatch(/is 4 bytes before the start of the 20-byte block at 0x00020038/);
   });
 
+  it("running off the end of the last block is an overflow, also when its size is a multiple of 8", () => {
+    for (const [size, at] of [[8, 2], [16, 4], [20, 6]]) {
+      const { f } = faultOf(`int main() {\n  int *a = malloc(${size});\n  a[${at}] = 1;\n  return 0;\n}\n`);
+      expect(f.kind, `malloc(${size})`).toBe("heap-overflow");
+      expect(f.message).toContain(`past the end of the ${size}-byte block`);
+    }
+    expect(faultOf("int main() { int *a = malloc(8); a[6] = 1; return 0; }").f.kind).toBe("heap-wild");
+  });
+
   it("an overflow far beyond the heap in use is a wild access", () => {
     const { f } = faultOf("int main() {\n  int *a = malloc(20);\n  a[100] = 1;\n  return 0;\n}\n");
     expect(f.kind).toBe("heap-wild");
