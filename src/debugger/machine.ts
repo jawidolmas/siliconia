@@ -247,7 +247,11 @@ export class Machine {
   private heapFault(addr: number, size: number, write: boolean): Fault | null {
     const verb = write ? "store" : "load";
     const bytes = (n: number) => `${n} byte${n === 1 ? "" : "s"}`;
-    const i = this.findBlock(addr);
+    let i = this.findBlock(addr);
+    // Every block has the next one's guard space after it, except the last. Give that one the same room, so that
+    // running off its end is reported as an overflow, whatever its size.
+    const last = this.blocks[this.blocks.length - 1];
+    if (i < 0 && last && last.cap > 0 && addr >= last.addr + last.cap && addr < last.addr + last.cap + HEAP_REDZONE) i = this.blocks.length - 1;
     if (i < 0) return { kind: "heap-wild", message: `Heap ${verb} at ${hex(addr)} touches memory that was never allocated (the heap in use ends at ${hex(this.brk)})`, addr };
     let b = this.blocks[i];
     // An address in a block's guard space is usually an overflow of the block before it: blame the nearer edge.
