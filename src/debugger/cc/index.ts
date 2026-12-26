@@ -11,10 +11,12 @@ export interface CompileResult {
   functions: { name: string; line: number; endLine: number; address: number }[];
 }
 
-/** Compile a C-subset program to RV32IM. Throws CompileError (bad C) or AsmError (a limit such as branch range). */
-export function compile(source: string): CompileResult {
+export type Language = "c" | "cpp";
+
+/** Compile a C-subset or C++-subset program to RV32IM. Throws CompileError (bad C) or AsmError (a limit such as branch range). */
+export function compile(source: string, language: Language = "c"): CompileResult {
   // The built-ins need no headers. Blank the include lines, so pasted programs work and line numbers stay.
-  const unit = parse(source.replace(/^[ \t]*#[ \t]*include\b.*$/gm, ""));
+  const unit = parse(source.replace(/^[ \t]*#[ \t]*include\b.*$/gm, ""), language === "cpp");
   const gen = new CodeGen(unit);
   const asm = gen.generate();
   const program = assemble(asm);
