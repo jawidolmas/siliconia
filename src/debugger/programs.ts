@@ -1030,4 +1030,119 @@ int main() {
 }
 `,
   },
+  {
+    id: "cpp-counter",
+    title: "C++: a class with private data",
+    source: `class Counter {
+  int count;
+  int step;
+  void bump() { count += step; }
+public:
+  Counter(int s) : count(0), step(s) {}
+  void tick(int times) {
+    for (int i = 0; i < times; i++) bump();
+  }
+  int get() const { return this->count; }
+};
+
+int main() {
+  Counter a(2);
+  Counter *b = new Counter(5);
+  a.tick(3);
+  b->tick(4);
+  int sum = a.get() + b->get();
+  print_int(sum);
+  putchar(10);
+  delete b;
+  return 0;
+}
+`,
+  },
+  {
+    id: "cpp-destructor-order",
+    title: "C++: when destructors run",
+    source: `class Tag {
+  int id;
+public:
+  Tag(int n) : id(n) { putchar('+'); print_int(id); }
+  ~Tag() { putchar('-'); print_int(id); }
+  int get() { return id; }
+};
+
+int work() {
+  Tag outer(1);
+  for (int i = 2; i <= 5; i++) {
+    Tag inner(i);
+    if (i == 3) continue;
+    if (i == 4) break;
+  }
+  Tag last(9);
+  return last.get() + outer.get();
+}
+
+int main() {
+  int r = work();
+  putchar(32);
+  print_int(r);
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "cpp-owning-stack",
+    title: "C++: a class that owns memory",
+    source: `class Stack {
+  int *data;
+  int size;
+public:
+  Stack() : data(new int[4]), size(0) {}
+  ~Stack() { delete[] data; }
+  bool push(int v) {
+    if (size == 4) return false;
+    data[size++] = v;
+    return true;
+  }
+  int pop() { return data[--size]; }
+  bool empty() const { return size == 0; }
+};
+
+int main() {
+  Stack s;
+  for (int i = 1; i <= 6; i++) s.push(i * i);
+  int sum = 0;
+  while (!s.empty()) sum = sum * 3 + s.pop();
+  print_int(sum);
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "cpp-members-and-arrays",
+    title: "C++: members and arrays of objects",
+    source: `struct Part {
+  int n;
+  Part() : n(7) { putchar('p'); }
+  ~Part() { putchar('q'); }
+};
+
+struct Box {
+  Part parts[2];
+  int extra;
+  Box() : extra(1) { putchar('b'); }
+  ~Box() { putchar('d'); }
+  int total() { return parts[0].n + parts[1].n + extra; }
+};
+
+int main() {
+  Box one;
+  Box *many = new Box[2];
+  print_int(one.total() + many[1].total());
+  delete[] many;
+  putchar(10);
+  return 0;
+}
+`,
+  },
 ];
