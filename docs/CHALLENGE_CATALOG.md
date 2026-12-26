@@ -77,3 +77,22 @@ Injected faults for BP: `no-forward-exmem`, `no-forward-memwb`, `no-load-use-sta
 | 30 | find-bug-pipeline-forwarding | BP | Which forwarding path is missing. Hidden case repeats the fault on other registers | forwarding, data-hazards, debugging | 2 | done |
 
 Still to write for the pipeline: a find-the-bug for the load-use interlock and one for the missing flush, a configure challenge on forwarding, and a predict challenge with a taken jump. Each needs a program whose symptom separates its fault from the others.
+
+## Wave 5: debugger (Phase 4, roadmap item 9)
+
+Two types, both checked by the debugger's own machine: PM = predict the memory (`predict-memory`, values when a line is first reached) and MB = find the memory bug (`find-bug-memory`, the line and the kind). Lab id `debugger`. These ten live in `catalog-wave5.ts`. Every MB challenge has a hidden case with other numbers. For a leak, the line is the one that allocated the lost block. `wave5.test.ts` checks every answer against hand-worked values.
+
+Bug kinds: `use-after-free`, `double-free`, `heap-overflow`, `array-overflow`, `null-deref`, `leak`.
+
+| # | id | Type | Concepts | Status |
+|---|---|---|---|---|
+| 31 | predict-pointer-write | PM | pointers | done |
+| 32 | predict-heap-count | PM | heap | done |
+| 33 | predict-list-sum | PM | linked-lists | done |
+| 34 | bug-use-after-free | MB | heap | done |
+| 35 | bug-off-by-one | MB | arrays-bounds | done |
+| 36 | bug-lost-block | MB | heap | done |
+| 37 | predict-swap | PM | pointers | done |
+| 38 | bug-double-free | MB | heap | done |
+| 39 | bug-stack-array | MB | arrays-bounds | done |
+| 40 | bug-list-null | MB | linked-lists | done |
