@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG } from "../challenges/catalog";
 import { Runner } from "../engine/runner";
-import { simulatePipeline } from "../challenges/checkers";
+import { findBug, memoryAt, simulatePipeline, type MemoryAsk } from "../challenges/checkers";
+import { compile } from "../debugger/cc";
+import { Trace } from "../debugger/trace";
 import { cpuEngine, type CpuConfig } from "../labs/cpu/engine";
 import { cacheEngine, DEFAULT_CONFIG, type CacheConfig } from "../labs/cache/cacheEngine";
 import {
@@ -14,11 +16,12 @@ describe("lesson catalog", () => {
   it("has no validation errors", () => {
     expect(validateLessons(LESSONS, CATALOG)).toEqual([]);
   });
-  it("has the ten curriculum lessons in order, then the two pipeline lessons", () => {
+  it("has the ten curriculum lessons in order, then the pipeline and debugger lessons", () => {
     expect(LESSONS.map((l) => l.id)).toEqual([
       "binary-twos-complement", "alu-and-registers", "loads-and-stores", "control-flow", "single-cycle-datapath",
       "debugging-the-datapath", "memory-hierarchy-locality", "cache-mapping", "associativity-replacement-misses", "cache-performance",
       "pipelining-and-data-hazards", "control-hazards-and-branch-prediction",
+      "pointers-and-addresses", "stack-and-heap", "arrays-and-bounds", "linked-lists",
     ]);
   });
   it("every challenge in the catalog closes exactly one lesson", () => {
@@ -40,6 +43,10 @@ describe("lesson catalog", () => {
     expect(ids["cache-performance"]).toEqual(["cache-minimize-amat", "cache-write-policy"]);
     expect(ids["pipelining-and-data-hazards"]).toEqual(["predict-pipeline-dependency-chain", "predict-pipeline-load-use", "find-bug-pipeline-forwarding"]);
     expect(ids["control-hazards-and-branch-prediction"]).toEqual(["predict-pipeline-branch-flush", "pipeline-pick-branch-policy"]);
+    expect(ids["pointers-and-addresses"]).toEqual(["predict-pointer-write", "predict-swap"]);
+    expect(ids["stack-and-heap"]).toEqual(["predict-heap-count", "bug-use-after-free", "bug-lost-block", "bug-double-free"]);
+    expect(ids["arrays-and-bounds"]).toEqual(["bug-off-by-one", "bug-stack-array"]);
+    expect(ids["linked-lists"]).toEqual(["predict-list-sum", "bug-list-null"]);
   });
   it("no text block is longer than the limit", () => {
     for (const l of LESSONS) for (const b of l.blocks) if (b.kind === "text") expect(b.body.trim().split(/\s+/).length, l.id).toBeLessThanOrEqual(MAX_TEXT_WORDS);
@@ -426,5 +433,29 @@ describe("lesson progress", () => {
     expect(nextLessons(LESSONS, status).map((x) => x.id)).toEqual(["alu-and-registers"]);
     LESSONS[1].challenges.forEach((c) => passed.add(c));
     expect(nextLessons(LESSONS, status).map((x) => x.id)).toEqual(["loads-and-stores", "control-flow"]);
+  });
+});
+describe("debugger lessons: every number comes from the machine", () => {
+  const code = (id: string) => (LESSONS.find((l) => l.id === id)!.blocks.find((b) => b.kind === "code") as { body: string }).body;
+  const vars = (...names: string[]): MemoryAsk[] => names.map((name) => ({ key: name, label: name, kind: "var", name }));
+  const exit = (source: string) => {
+    const t = new Trace(compile(source).program);
+    t.runToEnd();
+    return t.machine;
+  };
+  it("pointers: x is 5 and y is 15", () => {
+    expect(memoryAt({ source: code("pointers-and-addresses"), line: 8, ask: vars("x", "y") })).toEqual({ x: 5, y: 15 });
+  });
+  it("heap: 12 bytes stay live", () => {
+    expect(memoryAt({ source: code("stack-and-heap"), line: 6, ask: [{ key: "n", label: "n", kind: "bytes" }] })).toEqual({ n: 12 });
+  });
+  it("arrays: the loop sums to 12, and <= faults", () => {
+    const source = code("arrays-and-bounds");
+    expect(exit(source).fault).toBeFalsy();
+    expect(memoryAt({ source, line: 8, ask: vars("sum") })).toEqual({ sum: 12 });
+    expect(findBug({ source: source.replace("i < 4", "i <= 4") }).kind).toBe("array-overflow");
+  });
+  it("lists: the head holds 4 and four blocks stay live", () => {
+    expect(memoryAt({ source: code("linked-lists"), line: 11, ask: [...vars("front"), { key: "b", label: "b", kind: "blocks" }] })).toEqual({ front: 4, b: 4 });
   });
 });
