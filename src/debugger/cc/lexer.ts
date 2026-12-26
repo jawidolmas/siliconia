@@ -10,12 +10,16 @@ export interface Token { kind: TokKind; text: string; value: number; line: numbe
 const KEYWORDS = new Set(["int", "char", "void", "const", "sizeof", "if", "else", "while", "for", "return", "break", "continue", "struct", "unsigned", "signed", "short", "long", "static", "switch", "case", "default", "do", "typedef"]);
 /** C features that are planned but not built yet. They get a clear message instead of a confusing syntax error. */
 const LATER = new Set(["float", "double", "union", "enum", "goto"]);
+/** Words that are keywords only in C++ mode, so they stay ordinary names in C. */
+const CPP_KEYWORDS = new Set(["bool", "true", "false", "nullptr", "new", "delete"]);
+const CPP_LATER = new Set(["class", "this", "public", "private", "protected", "virtual", "override", "template", "typename", "operator", "namespace", "using", "auto", "try", "catch", "throw", "friend", "constexpr"]);
+const NO_LIBRARY = new Set(["std", "cout", "cin", "endl"]);
 const OPS3 = ["<<=", ">>="];
 const OPS2 = ["->", "==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>"];
 const OPS1 = "+-*/%<>=!&|^~(){}[];,.?:";
 const ESCAPES: Record<string, number> = { n: 10, t: 9, r: 13, "0": 0, "\\": 92, "'": 39, '"': 34 };
 
-export function lex(src: string): Token[] {
+export function lex(src: string, cpp = false): Token[] {
   const toks: Token[] = [];
   let i = 0, line = 1, lineStart = 0;
   const err = (msg: string, at = i): never => { throw new CompileError(line, at - lineStart + 1, msg); };
@@ -58,7 +62,9 @@ export function lex(src: string): Token[] {
       while (i < src.length && /\w/.test(src[i])) i++;
       const word = src.slice(at, i);
       if (LATER.has(word)) err(`"${word}" is not supported yet. This compiler handles integer types, void, pointers, structs and arrays so far.`, at);
-      push(KEYWORDS.has(word) ? "kw" : "id", word, 0, at);
+      if (cpp && CPP_LATER.has(word)) err(`"${word}" is not supported in C++ mode yet`, at);
+      if (cpp && NO_LIBRARY.has(word)) err(`"${word}" is not available: there is no C++ standard library here. Use print_int, print_str or putchar.`, at);
+      push(KEYWORDS.has(word) || (cpp && CPP_KEYWORDS.has(word)) ? "kw" : "id", word, 0, at);
       continue;
     }
     if (c === '"') {
