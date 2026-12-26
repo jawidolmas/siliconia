@@ -1,9 +1,13 @@
 import { constEval } from "./consteval";
 import { CompileError, lex, type Token } from "./lexer";
-import { CHAR, INT, SHORT, UCHAR, UINT, USHORT, VOID, array, defineStruct, incomplete, ptr, same, struct, typeName, type StructType, type Type } from "./types";
+import { BOOL, CHAR, INT, SHORT, UCHAR, UINT, USHORT, VOID, array, defineStruct, incomplete, ptr, reference, same, struct, typeName, type StructType, type Type } from "./types";
 
 export type Expr =
-  | { k: "num"; v: number; line: number; unsigned?: boolean }
+  /** `true` and `false` carry `bool`, and `nullptr` carries `nil`. */
+  | { k: "num"; v: number; line: number; unsigned?: boolean; bool?: boolean; nil?: boolean }
+  /** `new T`, `new T(v)`, `new T[n]`. `zero` is set by empty parentheses. */
+  | { k: "new"; t: Type; count: Expr | null; init: Expr | null; zero: boolean; line: number }
+  | { k: "delete"; e: Expr; array: boolean; line: number }
   | { k: "str"; s: string; line: number }
   | { k: "var"; name: string; line: number }
   | { k: "call"; name: string; args: Expr[]; line: number }
@@ -42,11 +46,11 @@ export type Stmt =
 export interface Param { name: string; type: Type }
 /** `body` is null for a prototype such as `int f(int);`. */
 export interface Func { name: string; ret: Type; params: Param[]; body: Extract<Stmt, { k: "block" }> | null; line: number; endLine: number }
-export interface Unit { funcs: Func[]; globals: DeclItem[] }
+export interface Unit { funcs: Func[]; globals: DeclItem[]; cpp?: boolean }
 
 const LEVELS: string[][] = [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", ">", "<=", ">="], ["<<", ">>"], ["+", "-"], ["*", "/", "%"]];
 const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="]);
-const TYPE_WORDS = ["int", "char", "void", "short", "long", "signed", "unsigned", "const"];
+const TYPE_WORDS = ["int", "char", "void", "short", "long", "signed", "unsigned", "const", "bool"];
 const elementOf = (t: Type): Type => (t.k === "array" ? elementOf(t.of) : t);
 const LVALUES = new Set(["var", "deref", "index", "member"]);
 
@@ -55,7 +59,7 @@ class Parser {
   private structs = new Map<string, StructType>();
   /** Names given by `typedef`. They can only be written outside functions, so one table serves the whole file. */
   private typedefs = new Map<string, Type>();
-  constructor(private t: Token[]) {}
+  constructor(private t: Token[], private cpp = false) {}
 
   private peek = (o = 0) => this.t[Math.min(this.p + o, this.t.length - 1)];
   private next = () => this.t[Math.min(this.p++, this.t.length - 1)];
@@ -70,11 +74,13 @@ class Parser {
     if (this.peek().kind !== "id") this.fail(`Expected a name ${why}, found "${this.peek().text}"`);
     return this.next();
   }
-  private typedefName = (o = 0) => this.peek(o).kind === "id" && this.typedefs.has(this.peek(o).text);
+  /** A name that stands for a type: from typedef, and in C++ also a struct's own name. */
+  private typedefName = (o = 0) => this.peek(o).kind === "id" && this.isTypeName(this.peek(o).text);
+  private isTypeName = (name: string) => this.typedefs.has(name) || (this.cpp && this.structs.has(name));
   private typeStart = (o = 0) => this.is("struct", o) || this.typedefName(o) || TYPE_WORDS.some((w) => this.is(w, o));
   /** A variable, parameter or function may not reuse a type's name: `(name) * x` would then have two readings. */
   private notType(name: Token) {
-    if (this.typedefs.has(name.text)) this.fail(`"${name.text}" is the name of a type (from typedef). Choose another name.`, name);
+    if (this.isTypeName(name.text)) this.fail(`"${name.text}" is the name of a type. Choose another name.`, name);
   }
 
   // ---- types and declarators
@@ -86,7 +92,8 @@ class Parser {
       return s;
     }
     if (this.typedefName()) {
-      const t = this.typedefs.get(this.next().text)!;
+      const name = this.next().text;
+      const t = (this.typedefs.get(name) ?? this.structs.get(name))!;
       while (this.accept("const")) { /* ignored */ }
       return t;
     }
@@ -107,6 +114,7 @@ class Parser {
     if (["int", "char", "void", "short", "signed", "unsigned"].some((w) => count(w) > 1)) bad();
     const u = count("unsigned") > 0;
     if (u && count("signed")) bad();
+    if (count("bool")) return words.length === 1 ? BOOL : bad();
     if (count("void")) return words.length === 1 ? VOID : bad();
     if (count("char")) return count("int") || count("short") || count("long") ? bad() : u ? UCHAR : CHAR;
     if (count("short")) return count("long") ? bad() : u ? USHORT : SHORT;
@@ -189,10 +197,25 @@ class Parser {
     }
     return sizes.reduceRight((inner, n) => array(inner, n), t);
   }
-  private declarator(base: Type): { name: Token; type: Type } {
+  /** After the `*`s: an `&` makes the name a C++ reference. */
+  private refMark(): boolean {
+    if (this.is("&&")) this.fail("&& references are not supported");
+    if (!this.is("&")) return false;
+    if (!this.cpp) this.fail("References (&) are C++. Switch the language to C++ to use them.");
+    this.next();
+    return true;
+  }
+  private refTo(t: Type, name: Token): Type {
+    if (t.k === "void") this.fail(`"${name.text}" cannot be a reference to void`, name);
+    if (t.k === "array" || this.is("[")) this.fail("References to arrays and arrays of references are not supported", name);
+    return reference(t);
+  }
+  private declarator(base: Type, refOk = false): { name: Token; type: Type } {
     const t = this.stars(base);
+    const isRef = this.refMark();
+    if (isRef && !refOk) this.fail("A struct member cannot be a reference yet. Use a pointer.");
     const name = this.ident("for the variable");
-    const type = this.suffix(t, name);
+    const type = isRef ? this.refTo(t, name) : this.suffix(t, name);
     if (type.k === "void") this.fail(`"${name.text}" cannot be void. Use void * for a pointer to anything.`, name);
     if (type.k === "array" && elementOf(type).k === "void") this.fail(`"${name.text}" cannot be an array of void`, name);
     if (incomplete(type)) this.fail(`"${name.text}" uses a struct that is not defined yet. Define it first, or declare a pointer to it.`, name);
@@ -215,7 +238,7 @@ class Parser {
   private declList(base: Type): DeclItem[] {
     const items: DeclItem[] = [];
     do {
-      const { name, type } = this.declarator(base);
+      const { name, type } = this.declarator(base, true);
       this.notType(name);
       items.push({ name: name.text, type, init: this.init(), line: name.line });
     } while (this.accept(","));
@@ -234,9 +257,11 @@ class Parser {
       if (base.k === "struct" && this.accept(";")) continue;
       const save = this.p;
       const t = this.stars(base);
+      const isRef = this.refMark();
       const name = this.ident("for the function or variable");
       this.notType(name);
       if (this.is("(")) {
+        if (isRef) this.fail("Returning a reference is not supported yet. Return a pointer.", name);
         if (t.k === "array") this.fail(`"${name.text}" cannot return an array. Return a pointer to its first element.`, name);
         funcs.push(this.func(t, name, start.line));
       }
@@ -257,8 +282,11 @@ class Parser {
       do {
         if (!this.typeStart()) this.fail(`Expected a type for a parameter (int, char, or a pointer), found "${this.peek().text}"`);
         let type = this.stars(this.baseType());
+        const isRef = this.refMark();
         if (this.peek().kind === "id") this.notType(this.peek());
-        const pname = this.peek().kind === "id" ? this.next().text : "";
+        const ptok = this.peek();
+        const pname = ptok.kind === "id" ? this.next().text : "";
+        if (isRef) type = this.refTo(type, ptok);
         if (this.accept("[")) {
           if (!this.is("]")) constEval(this.expr());
           this.expect("]", "to close the array parameter");
@@ -442,6 +470,12 @@ class Parser {
       }
       return { k: "sizeofE", e: this.unary(), line: t.line };
     }
+    if (this.accept("new")) return this.newExpr(t);
+    if (this.accept("delete")) {
+      const array = this.accept("[");
+      if (array) this.expect("]", "after delete[");
+      return { k: "delete", e: this.unary(), array, line: t.line };
+    }
     if (this.is("(") && this.typeStart(1)) {
       this.next();
       const to = this.typeName();
@@ -449,6 +483,26 @@ class Parser {
       return { k: "cast", to, e: this.unary(), line: t.line };
     }
     return this.postfix();
+  }
+
+  private newExpr(at: Token): Expr {
+    if (!this.typeStart()) this.fail(`Expected a type after new, found "${this.peek().text}"`);
+    const t = this.stars(this.baseType());
+    let count: Expr | null = null, init: Expr | null = null, zero = false;
+    if (this.accept("[")) {
+      count = this.expr();
+      this.expect("]", "to close the element count");
+      if (this.is("[")) this.fail("new with more than one [ ] is not supported");
+    }
+    if (this.accept("(")) {
+      if (!this.is(")")) init = this.expr();
+      if (this.is(",")) this.fail("Constructors with several arguments are not supported yet");
+      this.expect(")", "after the initial value");
+      zero = init === null;
+    } else if (this.is("{")) this.fail("Braces after new are not supported. Use ( ).");
+    if (count && init) this.fail("An array made by new[] cannot take a value in ( ). Use () to zero it.", at);
+    if (t.k === "void" || t.k === "array" || incomplete(t)) this.fail(`new cannot make a ${typeName(t)}`, at);
+    return { k: "new", t, count, init, zero, line: at.line };
   }
 
   private postfix(): Expr {
@@ -478,6 +532,8 @@ class Parser {
       while (this.peek().kind === "str") s += this.next().str ?? "";
       return { k: "str", s, line: t.line };
     }
+    if (t.kind === "kw" && (t.text === "true" || t.text === "false")) return { k: "num", v: t.text === "true" ? 1 : 0, bool: true, line: t.line };
+    if (t.kind === "kw" && t.text === "nullptr") return { k: "num", v: 0, nil: true, line: t.line };
     if (t.kind === "id") {
       if (t.text === "NULL") return { k: "num", v: 0, line: t.line };
       if (!this.accept("(")) return { k: "var", name: t.text, line: t.line };
@@ -495,6 +551,6 @@ class Parser {
   }
 }
 
-export function parse(src: string): Unit {
-  return new Parser(lex(src)).program();
+export function parse(src: string, cpp = false): Unit {
+  return { ...new Parser(lex(src, cpp), cpp).program(), cpp };
 }
