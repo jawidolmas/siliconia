@@ -33,6 +33,10 @@ export const CONCEPTS: Concept[] = [
   { id: "forwarding", title: "Forwarding", needs: ["data-hazards"] },
   { id: "control-hazards", title: "Control hazards", needs: ["pipelining", "branches"] },
   { id: "branch-prediction", title: "Branch prediction", needs: ["control-hazards"] },
+  { id: "pointers", title: "Pointers", needs: ["memory-access"] },
+  { id: "heap", title: "Stack and heap", needs: ["pointers"] },
+  { id: "arrays-bounds", title: "Arrays and bounds", needs: ["pointers"] },
+  { id: "linked-lists", title: "Linked lists", needs: ["heap"] },
 ];
 
 export const conceptById = (id: string, graph: Concept[] = CONCEPTS): Concept | undefined => graph.find((c) => c.id === id);
