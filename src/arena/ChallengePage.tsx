@@ -48,7 +48,9 @@ export function ChallengePage({ challenge: c, progress, verdict, values, onValue
           <p className="challenge-prompt">{c.prompt}</p>
           {shown.filter((s) => s.view !== null).map(({ k, view }) => (
             <Panel key={k.id} title={k.label}>
-              {view!.code && (<><p className="code-label">{view!.codeLabel}</p><pre className="code">{view!.code}</pre></>)}
+              {view!.code && (<><p className="code-label">{view!.codeLabel}</p>{view!.numbered
+                ? <pre className="code numbered">{view!.code.split("\n").map((line, i) => <span key={i}>{line + "\n"}</span>)}</pre>
+                : <pre className="code">{view!.code}</pre>}</>)}
               {view!.facts.map((f) => <p key={f} className="fact">{f}</p>)}
             </Panel>
           ))}
