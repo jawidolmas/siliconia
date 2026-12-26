@@ -21,6 +21,15 @@ Every one of the 25 challenges appears exactly once. Lessons 9 and 10 are the fi
 
 Build order: lessons 1, 2, 7 and 8 first. They cover the shortest path to the cache entry challenges that the exit test uses. Lessons 3, 4, 5, 6, 9 and 10 followed in step 11.
 
+## Debugger lessons (Phase 4)
+
+| Lesson | Challenge numbers | Needs lesson |
+|---|---|---|
+| Pointers and addresses | 31, 37 | Loads and stores |
+| Stack and heap | 32, 34, 36, 38 | Pointers and addresses |
+| Arrays and their bounds | 35, 39 | Pointers and addresses |
+| Linked lists | 33, 40 | Stack and heap |
+
 ## Lesson file format (step 8, done)
 
 A lesson is a TypeScript object in `src/lessons/catalog.ts`, validated like a challenge. The full rules are in `LESSON_CONTRACT.md`.
@@ -63,6 +72,10 @@ Arrows point from a prerequisite to the concept that needs it.
 | forwarding | data-hazards |
 | control-hazards | pipelining, branches |
 | branch-prediction | control-hazards |
+| pointers | memory-access |
+| heap | pointers |
+| arrays-bounds | pointers |
+| linked-lists | heap |
 
 The graph lives in `src/concepts/graph.ts`. `validateGraph` rejects cycles, duplicate ids and unknown prerequisites. Every concept tag used by a challenge or a lesson must exist here, and every concept must have at least one challenge, or it could never be mastered. The test suite runs it against the real catalog.
 
