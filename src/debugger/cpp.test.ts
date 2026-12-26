@@ -81,11 +81,41 @@ describe("references and bool", () => {
     expect(bad("int x = nullptr;")).toThrow(/cannot be/);
     expect(bad("bool b = true; b++;")).toThrow(/bool/);
     expect(bad("std::cout << 1;")).toThrow(/standard library/);
-    expect(() => compile("class A {};", "cpp")).toThrow(/not supported in C\+\+ mode yet/);
+    expect(() => compile("template <class T> struct A {};", "cpp")).toThrow(/not supported in C\+\+ mode yet/);
     expect(() => compile("int &f(int &x) { return x; }\nint main() { return 0; }", "cpp")).toThrow(/reference is not supported/);
   });
   it("leaves C as it was", () => {
     expect(() => compile(main("int new = 1; int bool = new; int class = bool;"))).not.toThrow();
     expect(() => compile(main("int x = 1; int &r = x;"))).toThrow(/C\+\+/);
+  });
+});
+
+describe("classes", () => {
+  const A = "class A {\n  int x;\npublic:\n  A() : x(1) {}\n  ~A() {}\n  int get() { return x; }\n};\n";
+  const bad = (body: string, head = A) => () => compile(head + main(body), "cpp");
+  it("names member functions as C++ does", () => {
+    const t = new Trace(compile(A + main("A a; a.get();"), "cpp").program);
+    const seen = new Set<string>();
+    while (t.forward()) for (const f of t.machine.frames()) seen.add(f.func);
+    expect([...seen]).toEqual(["main", "A::A", "A::get", "A::~A"]);
+  });
+  it("refuses what is wrong, with a readable message", () => {
+    expect(bad("A a; a.x = 2;")).toThrow(/private/);
+    expect(bad("A a; A b = a;")).toThrow(/not with =/);
+    expect(bad("A a; A b; b = a;")).toThrow(/cannot be copied/);
+    expect(bad("A a(); ")).toThrow(/declare a function/);
+    expect(bad("A a(3);")).toThrow(/takes 0 arguments/);
+    expect(bad("A a; a.set();")).toThrow(/no member function/);
+    expect(() => compile("void f(A a) {}\n" + main(""), "cpp")).toThrow();
+    expect(() => compile(A + "void f(A a) {}\n" + main(""), "cpp")).toThrow(/by value/);
+    expect(bad("", "struct B { void f(); };\n")).toThrow(/inside the class/);
+    expect(bad("", "struct B { B() {} B(int x) {} };\n")).toThrow(/Overloading/);
+    expect(bad("", "struct B : C { int x; };\n")).toThrow(/Inheritance/);
+  });
+  it("destroys nothing twice on a double delete", () => {
+    expect(run(A + main("A *a = new A; delete a; delete a;")).machine.fault?.kind).toBe("double-free");
+  });
+  it("leaves C structs as they were", () => {
+    expect(() => compile("struct A { int x; };\n" + main("struct A a = {1}; a.x = 2;"))).not.toThrow();
   });
 });
