@@ -372,7 +372,21 @@ Six C++ reference programs are checked against native `g++`.
 Limits: no functions that return a reference, no reference members, and a `const T &` needs a variable, not a value
 such as `5`. `sizeof` of a comparison or a character literal is 4 here, where g++ gives 1.
 
+## C++ (stage 2)
+
+- `class` and `struct` with member functions written inside the class, `this`, `public` and `private`.
+- One constructor per class, with a member initialiser list, and a destructor. `new T(...)`, `delete`, arrays of objects
+  and members that are objects all construct and destroy them in C++ order.
+- Destructors run where a scope is left: at its `}`, and at `return`, `break` and `continue`. `exit` runs none.
+- Frames are named as in C++ (`Counter::tick`, `Stack::~Stack`).
+
+Ten C++ reference programs are checked against native `g++`.
+
+Limits: no overloading or default arguments, no member functions defined outside the class, no member values written in
+the class, no temporaries such as `Counter(1)`, and no global or static objects that need constructing. An object with
+a constructor or destructor is never copied: pass a reference or a pointer.
+
 ## Next
 
-1. C++ stage 2: classes, constructors and destructors.
-2. Then stages 3 and 4: overloading, virtual functions.
+1. C++ stage 3: overloading and default arguments.
+2. C++ stage 4: single inheritance and virtual functions.
