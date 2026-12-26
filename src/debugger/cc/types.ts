@@ -20,7 +20,11 @@ export interface Field { name: string; type: Type; offset: number }
  * hold pointers to itself. `size` is 0 while the struct is only declared. A struct written without a name has an
  * empty `tag`, and takes the `alias` of the first `typedef` that names it.
  */
-export interface StructType { k: "struct"; tag: string; fields: Field[]; size: number; align: number; alias?: string }
+/** What a C++ class has beyond its data. The functions themselves are named `Class::name`. */
+export interface ClassInfo { name: string; methods: Set<string>; private: Set<string>; ctor: boolean; dtor: boolean }
+
+export interface StructType {
+  cls?: ClassInfo; k: "struct"; tag: string; fields: Field[]; size: number; align: number; alias?: string }
 
 export const INT: Type = { k: "int" };
 export const CHAR: Type = { k: "char" };
@@ -54,6 +58,8 @@ export const incomplete = (t: Type): boolean => (t.k === "array" ? incomplete(t.
 
 export const isRef = (t: Type): t is Extract<Type, { k: "ptr" }> => t.k === "ptr" && !!t.ref;
 export const isBool = (t: Type): boolean => t.k === "char" && !!t.bool;
+/** A class whose objects must be constructed or destroyed. Such an object is never copied whole. */
+export const managed = (t: Type): boolean => (t.k === "array" ? managed(t.of) : t.k === "struct" && !!(t.cls?.ctor || t.cls?.dtor));
 export const isPtr = (t: Type): t is Extract<Type, { k: "ptr" }> => t.k === "ptr";
 export const isInteger = (t: Type): t is Extract<Type, { k: "int" | "short" | "char" }> => t.k === "int" || t.k === "short" || t.k === "char";
 /** Only `unsigned int` stays unsigned in arithmetic: the narrower types are promoted to `int`, which holds them all. */
