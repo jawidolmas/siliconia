@@ -11,8 +11,8 @@ const KEYWORDS = new Set(["int", "char", "void", "const", "sizeof", "if", "else"
 /** C features that are planned but not built yet. They get a clear message instead of a confusing syntax error. */
 const LATER = new Set(["float", "double", "union", "enum", "goto"]);
 /** Words that are keywords only in C++ mode, so they stay ordinary names in C. */
-const CPP_KEYWORDS = new Set(["bool", "true", "false", "nullptr", "new", "delete"]);
-const CPP_LATER = new Set(["class", "this", "public", "private", "protected", "virtual", "override", "template", "typename", "operator", "namespace", "using", "auto", "try", "catch", "throw", "friend", "constexpr"]);
+const CPP_KEYWORDS = new Set(["bool", "true", "false", "nullptr", "new", "delete", "class", "this", "public", "private"]);
+const CPP_LATER = new Set(["protected", "virtual", "override", "template", "typename", "operator", "namespace", "using", "auto", "try", "catch", "throw", "friend", "constexpr"]);
 const NO_LIBRARY = new Set(["std", "cout", "cin", "endl"]);
 const OPS3 = ["<<=", ">>="];
 const OPS2 = ["->", "==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>"];
