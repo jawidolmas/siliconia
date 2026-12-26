@@ -33,6 +33,10 @@ describe("concept graph", () => {
       forwarding: ["data-hazards"],
       "control-hazards": ["pipelining", "branches"],
       "branch-prediction": ["control-hazards"],
+      pointers: ["memory-access"],
+      heap: ["pointers"],
+      "arrays-bounds": ["pointers"],
+      "linked-lists": ["heap"],
     });
   });
   it("lists every concept after everything it needs", () => {
