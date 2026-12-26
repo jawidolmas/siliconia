@@ -352,7 +352,8 @@ A heap block's type is inferred from pointers, not known: two pointers of differ
 an untyped block are not followed. Reading the picture without sight: every row is a button with a full sentence (`list, points to heap block #3,
 freed at line 14: dangling`).
 
+**Challenges and lessons.** Ten challenges (`challenges/catalog-wave5.ts`) and four lessons (pointers, stack and heap, arrays, linked lists). Predict-the-memory and find-the-bug answers are produced by running the program on the machine above. See `CHALLENGE_CATALOG.md`, wave 5.
+
 ## Next
 
-1. Debugger lessons (rest of roadmap item 9).
-2. C++ or Python, now that the planned C gaps are closed.
+1. C++ or Python, now that the planned C gaps are closed.
