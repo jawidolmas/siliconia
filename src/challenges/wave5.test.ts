@@ -14,9 +14,10 @@ describe("debugger challenges", () => {
     expect(memoryAt(input<PredictMemoryInput>("predict-pointer-write"))).toEqual({ a: 9, b: 18 });
     expect(memoryAt(input<PredictMemoryInput>("predict-heap-count"))).toEqual({ blocks: 2, bytes: 48 });
     expect(memoryAt(input<PredictMemoryInput>("predict-list-sum"))).toEqual({ first: 9, second: 4, blocks: 3 });
+    expect(memoryAt(input<PredictMemoryInput>("predict-swap"))).toEqual({ first: 2, a: 7, b: 2 });
   });
   it("finds the same bug in the seen and the hidden case", () => {
-    for (const [id, line, kind] of [["bug-use-after-free", 5, "use-after-free"], ["bug-off-by-one", 4, "heap-overflow"], ["bug-lost-block", 2, "leak"]] as const) {
+    for (const [id, line, kind] of [["bug-use-after-free", 5, "use-after-free"], ["bug-off-by-one", 4, "heap-overflow"], ["bug-lost-block", 2, "leak"], ["bug-double-free", 6, "double-free"], ["bug-stack-array", 5, "array-overflow"], ["bug-list-null", 10, "null-deref"]] as const) {
       for (const n of [0, 1]) expect(findBug(input<MemoryBugInput>(id, n))).toEqual({ line, kind });
     }
   });
