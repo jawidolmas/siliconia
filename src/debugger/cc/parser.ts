@@ -1,12 +1,15 @@
 import { constEval } from "./consteval";
 import { CompileError, lex, type Token } from "./lexer";
-import { BOOL, CHAR, INT, SHORT, UCHAR, UINT, USHORT, VOID, array, defineStruct, incomplete, ptr, reference, same, struct, typeName, type StructType, type Type } from "./types";
+import { BOOL, CHAR, INT, SHORT, UCHAR, UINT, USHORT, VOID, array, defineStruct, incomplete, managed, ptr, reference, same, struct, typeName, type StructType, type Type } from "./types";
 
 export type Expr =
   /** `true` and `false` carry `bool`, and `nullptr` carries `nil`. */
   | { k: "num"; v: number; line: number; unsigned?: boolean; bool?: boolean; nil?: boolean }
   /** `new T`, `new T(v)`, `new T[n]`. `zero` is set by empty parentheses. */
-  | { k: "new"; t: Type; count: Expr | null; init: Expr | null; zero: boolean; line: number }
+  /** `args` are what the constructor of a class is given. */
+  | { k: "new"; t: Type; count: Expr | null; init: Expr | null; zero: boolean; args: Expr[]; line: number }
+  /** `obj.name(args)`, or `p->name(args)`, which is read as `(*p).name(args)`. */
+  | { k: "mcall"; obj: Expr; name: string; args: Expr[]; line: number }
   | { k: "delete"; e: Expr; array: boolean; line: number }
   | { k: "str"; s: string; line: number }
   | { k: "var"; name: string; line: number }
@@ -27,7 +30,8 @@ export type Expr =
   | { k: "sizeofE"; e: Expr; line: number };
 
 export type Init = { k: "expr"; e: Expr } | { k: "list"; items: Init[]; line: number };
-export interface DeclItem { name: string; type: Type; init: Init | null; line: number; static?: boolean }
+/** `args` is set for `C c(1, 2);`. */
+export interface DeclItem { name: string; type: Type; init: Init | null; line: number; static?: boolean; args?: Expr[] }
 export type Stmt =
   | { k: "decl"; items: DeclItem[]; line: number }
   | { k: "expr"; e: Expr; line: number }
@@ -45,7 +49,8 @@ export type Stmt =
 
 export interface Param { name: string; type: Type }
 /** `body` is null for a prototype such as `int f(int);`. */
-export interface Func { name: string; ret: Type; params: Param[]; body: Extract<Stmt, { k: "block" }> | null; line: number; endLine: number }
+export interface MemberInit { name: string; args: Expr[]; line: number }
+export interface Func { owner?: StructType; role?: "method" | "ctor" | "dtor"; inits?: MemberInit[]; name: string; ret: Type; params: Param[]; body: Extract<Stmt, { k: "block" }> | null; line: number; endLine: number }
 export interface Unit { funcs: Func[]; globals: DeclItem[]; cpp?: boolean }
 
 const LEVELS: string[][] = [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", ">", "<=", ">="], ["<<", ">>"], ["+", "-"], ["*", "/", "%"]];
@@ -56,6 +61,8 @@ const LVALUES = new Set(["var", "deref", "index", "member"]);
 
 class Parser {
   private p = 0;
+  /** Member functions, collected as their classes are read. */
+  private methods: Func[] = [];
   private structs = new Map<string, StructType>();
   /** Names given by `typedef`. They can only be written outside functions, so one table serves the whole file. */
   private typedefs = new Map<string, Type>();
@@ -77,7 +84,7 @@ class Parser {
   /** A name that stands for a type: from typedef, and in C++ also a struct's own name. */
   private typedefName = (o = 0) => this.peek(o).kind === "id" && this.isTypeName(this.peek(o).text);
   private isTypeName = (name: string) => this.typedefs.has(name) || (this.cpp && this.structs.has(name));
-  private typeStart = (o = 0) => this.is("struct", o) || this.typedefName(o) || TYPE_WORDS.some((w) => this.is(w, o));
+  private typeStart = (o = 0) => this.is("struct", o) || this.is("class", o) || this.typedefName(o) || TYPE_WORDS.some((w) => this.is(w, o));
   /** A variable, parameter or function may not reuse a type's name: `(name) * x` would then have two readings. */
   private notType(name: Token) {
     if (this.isTypeName(name.text)) this.fail(`"${name.text}" is the name of a type. Choose another name.`, name);
@@ -86,7 +93,7 @@ class Parser {
   // ---- types and declarators
   private baseType(define = false): Type {
     while (this.accept("const")) { /* const is accepted and ignored */ }
-    if (this.accept("struct")) {
+    if (this.accept("struct") || this.accept("class")) {
       const s = this.structType(define);
       while (this.accept("const")) { /* ignored */ }
       return s;
@@ -120,38 +127,133 @@ class Parser {
     if (count("short")) return count("long") ? bad() : u ? USHORT : SHORT;
     return u ? UINT : INT;
   }
-  /** After the word `struct`: its name, and its definition where one is allowed. */
+  /** After the word `struct` or `class`: its name, and its definition where one is allowed. */
   private structType(define: boolean): StructType {
     const keyword = this.t[this.p - 1];
+    const word = keyword.text;
     const name = this.peek().kind === "id" ? this.next() : null;
-    if (!name && !this.is("{")) this.fail(`Expected a name after struct, like struct Node, found "${this.peek().text}"`);
+    if (!name && !this.is("{")) this.fail(`Expected a name after ${word}, like ${word} Node, found "${this.peek().text}"`);
     let s = name ? this.structs.get(name.text) : undefined;
     if (!s) {
       s = struct(name?.text ?? "");
       if (name) this.structs.set(name.text, s);
     }
+    if (this.is(":")) this.fail("Inheritance is not supported yet");
     if (!this.is("{")) return s;
     const at = name ?? keyword;
-    const label = name ? `struct ${name.text}` : "This struct";
-    if (!define) this.fail("Define a struct outside any function, then use it by its name", at);
+    const label = name ? `${word} ${name.text}` : `This ${word}`;
+    if (!define) this.fail(`Define a ${word} outside any function, then use it by its name`, at);
     if (s.size) this.fail(`${label} is defined twice`, at);
     const open = this.next();
     const members: { name: string; type: Type }[] = [];
+    const cls = { name: name?.text ?? "", methods: new Set<string>(), private: new Set<string>(), ctor: false, dtor: false };
+    /** Where each member function starts. Its body is read once the whole class is known. */
+    const later: { at: number; role: "method" | "ctor" | "dtor"; name: string; ret: Type; hidden: boolean }[] = [];
+    let hidden = word === "class";
+    const has = (n: string) => members.some((m) => m.name === n) || cls.methods.has(n);
     while (!this.accept("}")) {
-      if (this.peek().kind === "eof") this.fail("This struct is never closed. Add }; at its end.", open);
-      if (!this.typeStart()) this.fail(`Expected a type for a struct member, found "${this.peek().text}"`);
+      if (this.peek().kind === "eof") this.fail(`This ${word} is never closed. Add }; at its end.`, open);
+      if (this.cpp && (this.is("public") || this.is("private"))) {
+        hidden = this.next().text === "private";
+        this.expect(":", "after public or private");
+        continue;
+      }
+      const dtor = this.cpp && this.accept("~");
+      if (dtor || (this.cpp && this.peek().text === cls.name && this.is("(", 1))) {
+        if (!name) this.fail("A class needs a name to have a constructor or destructor", at);
+        const tok = this.ident(dtor ? "of the class after ~" : "of the constructor");
+        if (tok.text !== cls.name) this.fail(`A destructor is written ~${cls.name}()`, tok);
+        const role = dtor ? "dtor" : "ctor";
+        if (cls[role]) this.fail(dtor ? `${label} has two destructors` : `${label} has two constructors. Overloading is not supported yet.`, tok);
+        cls[role] = true;
+        later.push({ at: this.p, role, name: dtor ? `~${cls.name}` : cls.name, ret: VOID, hidden });
+        this.skipFunction(tok);
+        continue;
+      }
+      if (!this.typeStart()) this.fail(`Expected a type for a ${word} member, found "${this.peek().text}"`);
       const base = this.baseType();
+      const save = this.p;
+      const t = this.stars(base);
+      const isRef = this.cpp && this.accept("&");
+      if (this.cpp && this.peek().kind === "id" && this.is("(", 1)) {
+        const tok = this.next();
+        if (!name) this.fail("A struct needs a name to have member functions", at);
+        if (isRef) this.fail("Returning a reference is not supported yet. Return a pointer.", tok);
+        if (has(tok.text)) this.fail(`${label} has two members called "${tok.text}". Overloading is not supported yet.`, tok);
+        cls.methods.add(tok.text);
+        if (hidden) cls.private.add(tok.text);
+        later.push({ at: this.p, role: "method", name: tok.text, ret: t, hidden });
+        this.skipFunction(tok);
+        continue;
+      }
+      this.p = save;
       do {
         const d = this.declarator(base);
         if (d.type.k === "array" && d.type.n < 0) this.fail(`The member "${d.name.text}" needs a size`, d.name);
-        if (members.some((m) => m.name === d.name.text)) this.fail(`${label} has two members called "${d.name.text}"`, d.name);
+        if (has(d.name.text)) this.fail(`${label} has two members called "${d.name.text}"`, d.name);
+        if (this.cpp && this.is("=")) this.fail("Give a member its first value in a constructor, not in the class", d.name);
         members.push({ name: d.name.text, type: d.type });
+        if (hidden) cls.private.add(d.name.text);
       } while (this.accept(","));
       this.expect(";", "after the member");
     }
-    if (!members.length) this.fail(`${label} needs at least one member`, at);
+    if (!members.length && !this.cpp) this.fail(`${label} needs at least one member`, at);
     defineStruct(s, members);
+    // An object with no data still takes one byte, so that it has an address of its own.
+    if (!members.length) s.size = 1;
+    // A class whose members need constructing or destroying gets the missing function written for it.
+    const needs = (k: "ctor" | "dtor") => members.some((m) => { let t = m.type; while (t.k === "array") t = t.of; return t.k === "struct" && !!t.cls?.[k]; });
+    const implicit = (["ctor", "dtor"] as const).filter((k) => !cls[k] && needs(k));
+    implicit.forEach((k) => { cls[k] = true; });
+    if (cls.methods.size || cls.private.size || cls.ctor || cls.dtor) s.cls = cls;
+    const end = this.p;
+    for (const k of implicit) {
+      const fn = `${cls.name}::${k === "ctor" ? "" : "~"}${cls.name}`;
+      this.methods.push({ owner: s, role: k, inits: [], name: fn, ret: VOID, params: [], body: { k: "block", body: [], line: at.line, endLine: at.line }, line: at.line, endLine: at.line });
+    }
+    for (const m of later) {
+      this.p = m.at;
+      this.methods.push(this.member(s, m.role, `${cls.name}::${m.name}`, m.ret));
+    }
+    this.p = end;
     return s;
+  }
+  /** Skip a member function's parameters and body, to be read later. */
+  private skipFunction(name: Token) {
+    let depth = 0;
+    for (;;) {
+      const t = this.next();
+      if (t.kind === "eof") this.fail(`"${name.text}" is never closed`, name);
+      if (t.kind !== "op") continue;
+      if (depth === 0 && t.text === ";") this.fail(`Write the body of "${name.text}" inside the class`, name);
+      if (t.text === "{") depth++;
+      else if (t.text === "}" && --depth === 0) return;
+    }
+  }
+  private member(owner: StructType, role: "method" | "ctor" | "dtor", name: string, ret: Type): Func {
+    const tok = this.t[this.p - 1];
+    const params = this.paramList();
+    if (role === "dtor" && params.length) this.fail("A destructor takes no parameters", tok);
+    if (params.length > 7) this.fail(`"${name}" can take at most 7 parameters: "this" uses one register`, tok);
+    if (params.some((p) => p.name === "")) this.fail(`Every parameter of "${name}" needs a name`, tok);
+    if (role === "method") this.accept("const");
+    const inits: MemberInit[] = [];
+    if (role === "ctor" && this.accept(":")) {
+      do {
+        const m = this.ident("of a member to initialise");
+        this.expect("(", "after the member's name");
+        inits.push({ name: m.text, args: this.args(), line: m.line });
+      } while (this.accept(","));
+    }
+    const body = this.block();
+    return { owner, role, inits, name, ret, params, body, line: tok.line, endLine: body.endLine };
+  }
+  /** After "(": the arguments and the ")". */
+  private args(): Expr[] {
+    const args: Expr[] = [];
+    if (!this.is(")")) do args.push(this.expr()); while (this.accept(","));
+    this.expect(")", "after the arguments");
+    return args;
   }
   /** After the word `typedef`: a type, then one or more names for it, each with its own `*` and `[n]`. */
   private typedef() {
@@ -240,7 +342,12 @@ class Parser {
     do {
       const { name, type } = this.declarator(base, true);
       this.notType(name);
-      items.push({ name: name.text, type, init: this.init(), line: name.line });
+      let args: Expr[] | undefined;
+      if (this.cpp && managed(type) && this.accept("(")) {
+        if (this.is(")")) this.fail(`"${name.text}()" would declare a function. Write "${name.text};" to make an object.`, name);
+        args = this.args();
+      }
+      items.push({ name: name.text, type, init: this.init(), line: name.line, args });
     } while (this.accept(","));
     return items;
   }
@@ -255,10 +362,12 @@ class Parser {
       if (!this.typeStart()) this.fail(`Expected a type (int, char or void) to start a declaration, found "${start.text}"`);
       const base = this.baseType(true);
       if (base.k === "struct" && this.accept(";")) continue;
+      if (this.cpp && base.k === "struct" && this.is(":")) this.fail("Define member functions inside the class");
       const save = this.p;
       const t = this.stars(base);
       const isRef = this.refMark();
       const name = this.ident("for the function or variable");
+      if (this.cpp && this.is(":")) this.fail("Define member functions inside the class", name);
       this.notType(name);
       if (this.is("(")) {
         if (isRef) this.fail("Returning a reference is not supported yet. Return a pointer.", name);
@@ -271,11 +380,11 @@ class Parser {
         this.expect(";", "after the global declaration");
       }
     }
-    return { funcs, globals };
+    return { funcs: [...this.methods, ...funcs], globals };
   }
 
-  private func(ret: Type, name: Token, line: number): Func {
-    this.expect("(", "");
+  private paramList(): Param[] {
+    this.expect("(", "before the parameters");
     const params: Param[] = [];
     if (this.is("void") && this.is(")", 1)) this.next();
     else if (!this.is(")")) {
@@ -300,6 +409,11 @@ class Parser {
       } while (this.accept(","));
     }
     this.expect(")", "after the parameters");
+    return params;
+  }
+
+  private func(ret: Type, name: Token, line: number): Func {
+    const params = this.paramList();
     if (params.length > 8) this.fail(`"${name.text}" has ${params.length} parameters. At most 8 are supported (they travel in registers a0 to a7).`, name);
     if (this.accept(";")) return { name: name.text, ret, params, body: null, line, endLine: line };
     if (params.some((p) => p.name === "")) this.fail(`Every parameter of "${name.text}" needs a name in a function definition`, name);
@@ -408,6 +522,7 @@ class Parser {
 
   // ---- expressions
   private lvalue(e: Expr, tok: Token): Expr {
+    if (e.k === "var" && e.name === "this") this.fail('"this" cannot be changed', tok);
     if (!LVALUES.has(e.k)) this.fail("The left side of an assignment must be a variable, a dereference like *p, or an element like a[i]", tok);
     return e;
   }
@@ -488,13 +603,15 @@ class Parser {
   private newExpr(at: Token): Expr {
     if (!this.typeStart()) this.fail(`Expected a type after new, found "${this.peek().text}"`);
     const t = this.stars(this.baseType());
-    let count: Expr | null = null, init: Expr | null = null, zero = false;
+    let count: Expr | null = null, init: Expr | null = null, zero = false, args: Expr[] = [];
+    const built = managed(t);
     if (this.accept("[")) {
       count = this.expr();
       this.expect("]", "to close the element count");
       if (this.is("[")) this.fail("new with more than one [ ] is not supported");
     }
-    if (this.accept("(")) {
+    if (built && this.accept("(")) args = this.args();
+    else if (this.accept("(")) {
       if (!this.is(")")) init = this.expr();
       if (this.is(",")) this.fail("Constructors with several arguments are not supported yet");
       this.expect(")", "after the initial value");
@@ -502,7 +619,8 @@ class Parser {
     } else if (this.is("{")) this.fail("Braces after new are not supported. Use ( ).");
     if (count && init) this.fail("An array made by new[] cannot take a value in ( ). Use () to zero it.", at);
     if (t.k === "void" || t.k === "array" || incomplete(t)) this.fail(`new cannot make a ${typeName(t)}`, at);
-    return { k: "new", t, count, init, zero, line: at.line };
+    if (count && args.length) this.fail("An array made by new[] uses the constructor that takes nothing", at);
+    return { k: "new", t, count, init, zero, args, line: at.line };
   }
 
   private postfix(): Expr {
@@ -514,9 +632,12 @@ class Parser {
         this.expect("]", "to close the index");
         e = { k: "index", base: e, idx, line: t.line };
       } else if (this.accept(".")) {
-        e = { k: "member", base: e, name: this.ident("of the member after .").text, arrow: false, line: t.line };
+        const name = this.ident("of the member after .").text;
+        e = this.cpp && this.accept("(") ? { k: "mcall", obj: e, name, args: this.args(), line: t.line } : { k: "member", base: e, name, arrow: false, line: t.line };
       } else if (this.accept("->")) {
-        e = { k: "member", base: { k: "deref", e, line: t.line }, name: this.ident("of the member after ->").text, arrow: true, line: t.line };
+        const name = this.ident("of the member after ->").text;
+        const obj: Expr = { k: "deref", e, line: t.line };
+        e = this.cpp && this.accept("(") ? { k: "mcall", obj, name, args: this.args(), line: t.line } : { k: "member", base: obj, name, arrow: true, line: t.line };
       } else if ((this.is("++") || this.is("--")) && LVALUES.has(e.k)) {
         const op = this.next().text as "++" | "--";
         e = { k: "incdec", op, prefix: false, target: e, line: t.line };
@@ -533,6 +654,7 @@ class Parser {
       return { k: "str", s, line: t.line };
     }
     if (t.kind === "kw" && (t.text === "true" || t.text === "false")) return { k: "num", v: t.text === "true" ? 1 : 0, bool: true, line: t.line };
+    if (t.kind === "kw" && t.text === "this") return { k: "var", name: "this", line: t.line };
     if (t.kind === "kw" && t.text === "nullptr") return { k: "num", v: 0, nil: true, line: t.line };
     if (t.kind === "id") {
       if (t.text === "NULL") return { k: "num", v: 0, line: t.line };
