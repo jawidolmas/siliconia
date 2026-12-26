@@ -37,6 +37,7 @@ export function format(m: Machine, addr: number, t: Type, depth = 0): string {
   }
   const size = sizeOf(t), raw = read(m, addr, size);
   if (t.k === "ptr") return target(m, raw);
+  if (t.k === "char" && t.bool) return raw === 0 ? "false" : raw === 1 ? "true" : `${raw} (not a bool value)`;
   const signed = !("unsigned" in t && t.unsigned) && raw >= 2 ** (size * 8 - 1) ? raw - 2 ** (size * 8) : raw;
   return t.k === "char" && raw >= 32 && raw < 127 ? `${signed} '${String.fromCharCode(raw)}'` : String(signed);
 }
