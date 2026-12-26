@@ -51,6 +51,31 @@ int main(void) {
 }
 `;
 
+/** The same list program written in C++, shown when the language is changed before the C sample has been edited. */
+export const CPP_SAMPLE = `struct Node {
+  int value;
+  Node *next;
+};
+
+Node *push(Node *head, int v) {
+  Node *n = new Node;
+  n->value = v;
+  n->next = head;
+  return n;
+}
+
+int main() {
+  Node *list = nullptr;
+  for (int i = 1; i <= 3; i++) {
+    list = push(list, i * 10);
+  }
+  Node *first = list;
+  delete first;
+  print_int(list->value);
+  return 0;
+}
+`;
+
 const BLANK = `int main(void) {
   return 0;
 }
@@ -100,6 +125,13 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   const loadExample = (text: string, lang: Language = "c") => {
     try { setSource(text); setLanguage(lang); setSession(load(text, lang)); setPicked(null); setStoryLine(null); setWatches([]); setEditing(false); setError(""); }
     catch (e) { setEditing(true); setError(e instanceof Error ? e.message : String(e)); }
+  };
+  /** An untouched sample is swapped for the other language's. Anything else stays, to be compiled again. */
+  const changeLanguage = (next: Language) => {
+    session.pause();
+    if (next === "cpp" && source === SAMPLE) loadExample(CPP_SAMPLE, "cpp");
+    else if (next === "c" && source === CPP_SAMPLE) loadExample(SAMPLE);
+    else { setLanguage(next); setError(""); setEditing(true); }
   };
   /** Start an empty program in the editor. */
   const blank = () => { session.pause(); setSource(BLANK); setPicked(null); setStoryLine(null); setWatches([]); setError(""); setEditing(true); };
@@ -255,7 +287,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
       <div className={cx("dbg-grid", panes.side !== "run" && "dbg-split")}>
         <div className="dbg-col">
           <Panel title="Source" actions={<>
-            <select className="k-picker" aria-label="Language" value={language} onChange={(e) => { session.pause(); setLanguage(e.target.value as Language); setError(""); setEditing(true); }}>
+            <select className="k-picker dbg-lang" aria-label="Language" value={language} onChange={(e) => changeLanguage(e.target.value as Language)}>
               <option value="c">C</option>
               <option value="cpp">C++</option>
             </select>
