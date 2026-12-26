@@ -1,5 +1,5 @@
 export { assemble, AsmError, type AsmLine, type Program } from "./asm";
-export { compile, CompileError, type CompileResult } from "./cc";
+export { compile, CompileError, type CompileResult, type Language } from "./cc";
 export { countOps, RunningCounts, type LineOps, type OpCounts, type OpRun } from "./counters";
 export type { DebugEvent, Provenance } from "./events";
 export { decode, disasm, encode, regName, type Instr } from "./isa";
