@@ -4,7 +4,7 @@ import type { VarInfo } from "../vars";
 import { constEval } from "./consteval";
 import { CompileError } from "./lexer";
 import type { DeclItem, Expr, Func, Init, Stmt, Unit } from "./parser";
-import { CHAR, INT, UINT, VOID, array, incomplete, isInteger, isPtr, ptr, same, sizeOf, staysUnsigned, typeName, type StructType, type Type } from "./types";
+import { BOOL, CHAR, INT, UINT, VOID, array, incomplete, isBool, isInteger, isPtr, isRef, ptr, same, sizeOf, staysUnsigned, typeName, type StructType, type Type } from "./types";
 
 interface Sig { ret: Type; params: Type[] }
 /** Built-in functions and the environment call each one makes. */
@@ -19,6 +19,9 @@ export const BUILTINS: Record<string, Sig & { num: number }> = {
   calloc: { num: 6, ret: ptr(VOID), params: [INT, INT] },
   exit: { num: 93, ret: VOID, params: [INT] },
 };
+
+/** Environment calls behind `new` and `delete`. They are not functions a program can call by name. */
+const SYS = { new: 10, delete: 11 };
 
 const ARITH: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem", "&": "and", "|": "or", "^": "xor", "<<": "sll", ">>": "sra" };
 const CMP = new Set(["<", ">", "<=", ">=", "==", "!="]);
@@ -150,6 +153,7 @@ export class CodeGen {
   }
   /** Give a global, or a `static` local, its place in the data image. */
   private place(d: DeclItem): Extract<Sym, { kind: "global" }> {
+    if (isRef(d.type)) this.err(d.line, `A global or static reference is not supported: "${d.name}"`);
     const type = this.resolveArray(d);
     const guard = type.k === "array" ? ARRAY_GUARD : 0;
     if (guard) this.reserve(this.data, guard);
@@ -162,6 +166,7 @@ export class CodeGen {
   }
 
   private constValue(e: Expr, t: Type): number {
+    if (e.k === "num" && e.nil && !isPtr(t)) this.err(e.line, "nullptr is only for pointers");
     if (isPtr(t)) {
       if (e.k === "num" && e.v === 0) return 0;
       if (e.k === "str") return this.intern(e.s);
@@ -169,7 +174,7 @@ export class CodeGen {
     }
     const v = constEval(e);
     if (v === null) this.err(e.line, "A global's initial value must be a constant, but this is not one");
-    return v;
+    return isBool(t) ? +(v !== 0) : v;
   }
 
   /**
@@ -346,6 +351,13 @@ export class CodeGen {
     }
     const type = this.resolveArray(it);
     const init = it.init;
+    if (isRef(type)) {
+      if (!init || init.k !== "expr") this.err(it.line, `The reference "${it.name}" must be bound to a variable when it is declared`);
+      this.bind(type.to, init.e);
+      const sym = this.declare(it.name, type, it.line);
+      this.storeAt(sym.off, "sw", "a0", it.line);
+      return this.visible(sym);
+    }
     if (type.k === "struct" && init?.k === "expr") {
       // `struct P b = a;` copies every byte.
       this.structValue(type, init.e);
@@ -376,6 +388,14 @@ export class CodeGen {
       this.storeAt(sym.off + leaf.off, st(leaf.type), "a0", it.line);
     }
     this.visible(sym);
+  }
+
+  /** Leave in a0 the address a reference will hold: that of an existing object of exactly this type. */
+  private bind(to: Type, e: Expr) {
+    if (!LVALUE_KINDS.has(e.k)) this.err(e.line, "A reference needs a variable to refer to, not a temporary value");
+    this.needObject(e);
+    const t = this.addr(e);
+    if (!same(t, to)) this.err(e.line, `A ${typeName(to)}& cannot refer to ${typeName(t)}`);
   }
 
   /** Leave the address of a struct value in a0, checking that it is the same struct. */
@@ -565,11 +585,14 @@ export class CodeGen {
     if (from.k === "struct" || to.k === "struct") this.err(e.line, `${typeName(from)} cannot be ${what} ${typeName(to)}`);
     if (isInteger(to)) {
       if (isPtr(from)) this.err(e.line, `${typeName(from)} cannot be ${what} ${typeName(to)}. Use a cast if you mean it.`);
+      // The value is in a0. Anything that is not zero is stored in a bool as 1.
+      if (isBool(to)) this.emit("snez a0, a0", e.line);
       return;
     }
     if (isPtr(to)) {
       if (e.k === "num" && e.v === 0) return;
       if (!isPtr(from)) this.err(e.line, `${typeName(from)} cannot be ${what} ${typeName(to)}. Use a cast if you mean it.`);
+      if (this.unit.cpp && from.to.k === "void" && to.to.k !== "void") this.err(e.line, `C++ does not turn void* into ${typeName(to)} by itself. Use new, or a cast.`);
       if (to.to.k === "void" || from.to.k === "void" || same(to.to, from.to)) return;
       this.err(e.line, `${typeName(from)} cannot be ${what} ${typeName(to)}: they point to different types. Use a cast if you mean it.`);
     }
@@ -587,7 +610,7 @@ export class CodeGen {
   private directLocal(e: Expr): Extract<Sym, { kind: "local" }> | null {
     if (e.k !== "var") return null;
     const s = this.lookup(e.name, e.line);
-    return s.kind === "local" && s.type.k !== "array" && s.type.k !== "struct" && fits(s.off) ? s : null;
+    return s.kind === "local" && s.type.k !== "array" && s.type.k !== "struct" && !isRef(s.type) && fits(s.off) ? s : null;
   }
 
   private addrSym(s: Sym, line: number) {
@@ -602,6 +625,8 @@ export class CodeGen {
       case "var": {
         const s = this.lookup(e.name, e.line);
         this.addrSym(s, e.line);
+        // A reference's slot holds the address of the object it stands for.
+        if (isRef(s.type)) { this.load(s.type, e.line); return s.type.to; }
         return s.type;
       }
       case "deref": {
@@ -709,10 +734,15 @@ export class CodeGen {
   /** Evaluate an expression. The result is left in a0 and its type is returned. */
   private expr(e: Expr): Type {
     switch (e.k) {
-      case "num": this.emit(`li a0, ${e.v}`, e.line); return e.unsigned ? UINT : INT;
+      case "num": this.emit(`li a0, ${e.v}`, e.line); return e.nil ? ptr(VOID) : e.bool ? BOOL : e.unsigned ? UINT : INT;
       case "str": this.emit(`li a0, ${this.intern(e.s)}`, e.line); return ptr(CHAR);
       case "var": {
         const s = this.lookup(e.name, e.line);
+        if (isRef(s.type)) {
+          const t = this.addr(e);
+          if (t.k !== "struct") this.load(t, e.line);
+          return t;
+        }
         if (s.type.k === "array") { this.addrSym(s, e.line); return ptr(s.type.of); }
         if (s.type.k === "struct") { this.addrSym(s, e.line); return s.type; }
         if (s.kind === "local" && fits(s.off)) this.emit(`${ld(s.type)} a0, ${s.off}(s0)`, e.line);
@@ -811,6 +841,7 @@ export class CodeGen {
       case "incdec": {
         this.needObject(e.target);
         const tt = this.scratch(() => this.addr(e.target));
+        if (isBool(tt)) this.err(e.line, `${e.op} cannot be used on a bool`);
         if (!isInteger(tt) && !isPtr(tt)) this.err(e.line, `${e.op} needs a number or a pointer, not ${typeName(tt)}`);
         const d = (e.op === "++" ? 1 : -1) * (isPtr(tt) ? this.elemSize(tt, e.line) : 1);
         const direct = this.directLocal(e.target);
@@ -833,7 +864,8 @@ export class CodeGen {
         if (e.to.k === "array") this.err(e.line, `A value cannot be cast to the array type ${typeName(e.to)}`);
         if (e.to.k === "struct") this.err(e.line, `A value cannot be cast to ${typeName(e.to)}. Cast a pointer instead.`);
         this.rvalue(e.e);
-        if (narrow(e.to)) this.trunc("a0", e.to, e.line);
+        if (isBool(e.to)) this.emit("snez a0, a0", e.line);
+        else if (narrow(e.to)) this.trunc("a0", e.to, e.line);
         return e.to;
       }
       case "sizeofT": this.emit(`li a0, ${sizeOf(e.t)}`, e.line); return UINT;
@@ -844,6 +876,42 @@ export class CodeGen {
         if (incomplete(t)) this.err(e.line, `The size of ${typeName(t)} is not known: it is not defined yet`);
         this.emit(`li a0, ${sizeOf(t)}`, e.line);
         return UINT;
+      }
+      case "new": {
+        if (e.count) {
+          const n = this.rvalue(e.count);
+          if (!isInteger(n)) this.err(e.line, "The number of elements after new must be an integer");
+        } else this.emit("li a0, 1", e.line);
+        this.emit(`li a1, ${sizeOf(e.t)}`, e.line);
+        this.emit(`li a2, ${e.zero ? 1 : 0}`, e.line);
+        this.emit(`li a3, ${e.count ? 1 : 0}`, e.line);
+        this.emit(`li a7, ${SYS.new}`, e.line);
+        this.emit("ecall", e.line);
+        if (e.init) {
+          this.push(e.line);
+          if (e.t.k === "struct") {
+            this.structValue(e.t, e.init);
+            this.emit("mv t0, a0", e.line);
+            this.pop("a0", e.line);
+            this.copy(e.t, e.line);
+          } else {
+            this.convert(e.t, this.rvalue(e.init), e.init, "used to initialise");
+            this.pop("t0", e.line);
+            this.emit(`${st(e.t)} a0, 0(t0)`, e.line);
+            this.emit("mv a0, t0", e.line);
+          }
+        }
+        return ptr(e.t);
+      }
+      case "delete": {
+        const t = this.rvalue(e.e);
+        const nil = e.e.k === "num" && !!e.e.nil;
+        if (!isPtr(t)) this.err(e.line, `delete needs a pointer, not ${typeName(t)}`);
+        if (t.to.k === "void" && !nil) this.err(e.line, "A void* cannot be deleted. Cast it to the type that was made with new.");
+        this.emit(`li a1, ${e.array ? 1 : 0}`, e.line);
+        this.emit(`li a7, ${SYS.delete}`, e.line);
+        this.emit("ecall", e.line);
+        return VOID;
       }
       case "call": {
         if ((e.name === "printf" || e.name === "puts") && !this.sigs.has(e.name)) return this.print(e);
@@ -858,6 +926,7 @@ export class CodeGen {
           const param = sig.params[i];
           // A struct travels as its address, and the function called takes its own copy.
           if (param.k === "struct") this.structValue(param, a);
+          else if (isRef(param)) this.bind(param.to, a);
           else this.convert(param, this.rvalue(a), a, "passed as");
           this.push(e.line);
         });
