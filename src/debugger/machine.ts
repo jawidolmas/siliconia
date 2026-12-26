@@ -7,7 +7,7 @@ import { CODE_BASE, CODE_LIMIT, DATA_BASE, DATA_LIMIT, HEAP_BASE, HEAP_LIMIT, HE
 export type FaultKind =
   | "null-deref" | "unmapped" | "stack-overflow" | "write-code" | "write-readonly" | "misaligned"
   | "exec" | "illegal" | "divide-by-zero" | "bad-ecall" | "step-limit"
-  | "use-after-free" | "heap-overflow" | "heap-underflow" | "heap-wild" | "double-free" | "invalid-free"
+  | "use-after-free" | "heap-overflow" | "heap-underflow" | "heap-wild" | "double-free" | "invalid-free" | "mismatched-free" | "out-of-memory"
   | "array-overflow" | "array-underflow";
 export interface Fault { kind: FaultKind; message: string; addr?: number }
 
@@ -32,6 +32,8 @@ export interface Block {
   freeStep: number | null;
   freePc: number | null;
   freeLine: number | null;
+  /** Set for a block made by C++ `new` or `new[]`. Absent for malloc, calloc and realloc. */
+  by?: "new" | "new[]";
 }
 /** A change to the allocation table. `before` is null when the block is new. */
 export interface HeapDelta { index: number; before: Block | null; after: Block; brkBefore: number; brkAfter: number }
@@ -86,9 +88,16 @@ export const SYS_FREE = 5;
 export const SYS_CALLOC = 6;
 export const SYS_PRINT_UINT = 7;
 export const SYS_REALLOC = 8;
+export const SYS_NEW = 10;
+export const SYS_DELETE = 11;
 export const SYS_EXIT = 93;
 
 const hex = (n: number) => "0x" + (n >>> 0).toString(16).padStart(8, "0");
+
+/** Each way of making a heap block has one way of giving it back. */
+const releaseWith = (by: Block["by"]) => (by === "new" ? "delete" : by === "new[]" ? "delete[]" : "free");
+const mismatch = (b: Block, used: string) =>
+  `Mismatched release: the block at ${hex(b.addr)} came from ${b.by ?? "malloc"}${b.allocLine === null ? "" : ` at line ${b.allocLine}`}, so release it with ${releaseWith(b.by)}, not ${used}`;
 
 /** The ALU. Returns null for a division by zero, which the machine turns into a fault. */
 export function alu(name: string, a: number, b: number): number | null {
@@ -229,6 +238,12 @@ export class Machine {
     return -1;
   }
 
+  /** The block a release call means. A block of 0 bytes covers no address, so it is matched by its start. */
+  private blockFor(p: number): number {
+    const i = this.findBlock(p);
+    return i >= 0 ? i : this.blocks.findIndex((b) => b.cap === 0 && b.addr === p);
+  }
+
   private heapFault(addr: number, size: number, write: boolean): Fault | null {
     const verb = write ? "store" : "load";
     const bytes = (n: number) => `${n} byte${n === 1 ? "" : "s"}`;
@@ -275,6 +290,17 @@ export class Machine {
     if (best < 0) return null;
     const old = this.blocks[best];
     return { delta: { index: best, before: old, after: mk(old.addr, old.cap), brkBefore: this.brk, brkAfter: this.brk }, addr: old.addr, reused: true };
+  }
+
+  /** The bytes that change when a block that is being reused is filled with zeros, trimmed to those that differ. */
+  private zeroed(addr: number, size: number): BulkChange | null {
+    const old = Array.from(this.mem.subarray(addr, addr + size));
+    const lo = old.findIndex((v) => v !== 0);
+    if (lo < 0) return null;
+    let hi = old.length - 1;
+    while (old[hi] === 0) hi--;
+    const before = old.slice(lo, hi + 1);
+    return { addr: addr + lo, before, after: new Array(before.length).fill(0) };
   }
 
   private peek(addr: number, size: 1 | 2 | 4): number {
@@ -403,9 +429,10 @@ export class Machine {
           const name = `realloc(${hex(p)}, ${size})`;
           let i = -1;
           if (p !== 0) {
-            i = this.findBlock(p);
+            i = this.blockFor(p);
             const b = i >= 0 ? this.blocks[i] : undefined;
             if (!b || b.addr !== p) return fail("invalid-free", `Invalid realloc: ${hex(p)} was not returned by malloc`, p);
+            if (b.by) return fail("mismatched-free", mismatch(b, "realloc"), p);
             if (b.state === "freed") return fail("double-free", `Invalid realloc: the block at ${hex(p)} was already freed${b.freeLine === null ? "" : ` at line ${b.freeLine}`}`, p);
           }
           const old = i >= 0 ? this.blocks[i] : null;
@@ -442,15 +469,7 @@ export class Machine {
             ev("heap", "malloc-fail", `${name} failed: not enough heap, returned NULL`, {}, "runtime");
           } else {
             rec.heap = plan.delta;
-            if (calloc) {
-              const old = Array.from(this.mem.subarray(plan.addr, plan.addr + size));
-              const lo = old.findIndex((v) => v !== 0);
-              if (lo >= 0) {
-                const hi = old.length - 1 - [...old].reverse().findIndex((v) => v !== 0);
-                const before = old.slice(lo, hi + 1);
-                rec.bulk = { addr: plan.addr + lo, before, after: new Array(before.length).fill(0) };
-              }
-            }
+            if (calloc) rec.bulk = this.zeroed(plan.addr, size);
             setReg(10, plan.addr);
             ev("heap", "malloc", `${name} returned ${hex(plan.addr)}${plan.reused ? " (reusing a freed block)" : ""}`, { after: plan.addr }, "runtime");
           }
@@ -458,7 +477,7 @@ export class Machine {
           const p = arg >>> 0;
           if (p === 0) ev("heap", "free", "free(NULL): nothing to do", {}, "runtime");
           else {
-            const i = this.findBlock(p);
+            const i = this.blockFor(p);
             const b = i >= 0 ? this.blocks[i] : undefined;
             if (!b || b.addr !== p) {
               const why = b && p > b.addr && p < b.addr + b.size
@@ -469,8 +488,33 @@ export class Machine {
             if (b.state === "freed") {
               return fail("double-free", `Double free: the block at ${hex(p)} was already freed${b.freeLine === null ? "" : ` at line ${b.freeLine}`}`, p);
             }
+            if (b.by) return fail("mismatched-free", mismatch(b, "free"), p);
             rec.heap = { index: i, before: b, after: { ...b, state: "freed", freeStep: n, freePc: pc, freeLine: line }, brkBefore: this.brk, brkAfter: this.brk };
             ev("heap", "free", `free(${hex(p)}): ${b.size} byte${b.size === 1 ? "" : "s"} released`, {}, "runtime");
+          }
+        } else if (num === SYS_NEW) {
+          const count = arg >>> 0, each = regs[11] >>> 0, array = regs[13] !== 0;
+          const name = array ? `new[] (${count} element${count === 1 ? "" : "s"} of ${each} bytes)` : `new (${each} bytes)`;
+          const size = count * each;
+          const plan = size > 0xffffffff ? null : this.planAlloc(size, n, pc, line);
+          // Real C++ would throw std::bad_alloc. There are no exceptions here, so the run stops.
+          if (!plan) return fail("out-of-memory", `${name} failed: not enough heap. There are no exceptions here, so the program stops.`);
+          plan.delta.after.by = array ? "new[]" : "new";
+          rec.heap = plan.delta;
+          if (regs[12] !== 0) rec.bulk = this.zeroed(plan.addr, size);
+          setReg(10, plan.addr);
+          ev("heap", "malloc", `${name} returned ${hex(plan.addr)}${plan.reused ? " (reusing a freed block)" : ""}`, { after: plan.addr }, "runtime");
+        } else if (num === SYS_DELETE) {
+          const p = arg >>> 0, used = regs[11] !== 0 ? "delete[]" : "delete";
+          if (p === 0) ev("heap", "free", `${used} of a null pointer: nothing to do`, {}, "runtime");
+          else {
+            const i = this.blockFor(p);
+            const b = i >= 0 ? this.blocks[i] : undefined;
+            if (!b || b.addr !== p) return fail("invalid-free", `Invalid ${used}: ${hex(p)} is not an address that new returned`, p);
+            if (b.state === "freed") return fail("double-free", `Double free: the block at ${hex(p)} was already freed${b.freeLine === null ? "" : ` at line ${b.freeLine}`}`, p);
+            if (releaseWith(b.by) !== used) return fail("mismatched-free", mismatch(b, used), p);
+            rec.heap = { index: i, before: b, after: { ...b, state: "freed", freeStep: n, freePc: pc, freeLine: line }, brkBefore: this.brk, brkAfter: this.brk };
+            ev("heap", "free", `${used} ${hex(p)}: ${b.size} byte${b.size === 1 ? "" : "s"} released`, {}, "runtime");
           }
         } else if (num === SYS_PRINT_STR) {
           let text = "";
