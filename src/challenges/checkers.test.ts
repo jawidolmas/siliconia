@@ -11,8 +11,8 @@ describe("starter catalog", () => {
   it("has no authoring errors and every reference solution passes", () => {
     expect(validateCatalog(CATALOG, CHECKERS)).toEqual([]);
   });
-  it("uses all seven types", () => {
-    expect(new Set(CATALOG.map((c) => c.type))).toEqual(new Set(["predict-cpu", "find-bug-cpu", "configure-cache", "predict-cache", "predict-pipeline", "find-bug-pipeline", "configure-pipeline"]));
+  it("uses all nine types", () => {
+    expect(new Set(CATALOG.map((c) => c.type))).toEqual(new Set(["predict-cpu", "find-bug-cpu", "configure-cache", "predict-cache", "predict-pipeline", "find-bug-pipeline", "configure-pipeline", "predict-memory", "find-bug-memory"]));
   });
   it("has unique ids and only known concepts per challenge", () => {
     expect(new Set(CATALOG.map((c) => c.id)).size).toBe(CATALOG.length);
@@ -50,6 +50,16 @@ describe("starter catalog", () => {
       "predict-pipeline-branch-flush": { counts: { mispredicts: 3, squashed: 6, cycles: 19 } },
       "pipeline-pick-branch-policy": { branch: "stall" },
       "find-bug-pipeline-forwarding": { fault: "no-forward-exmem" },
+      "predict-pointer-write": { values: { a: 3, b: 18 } },
+      "predict-heap-count": { values: { blocks: 3, bytes: 64 } },
+      "predict-list-sum": { values: { first: 1, second: 4, blocks: 3 } },
+      "predict-swap": { values: { first: 7, a: 7, b: 2 } },
+      "bug-use-after-free": { line: 4, kind: "use-after-free" },
+      "bug-off-by-one": { line: 3, kind: "heap-overflow" },
+      "bug-lost-block": { line: 4, kind: "leak" },
+      "bug-double-free": { line: 5, kind: "double-free" },
+      "bug-stack-array": { line: 4, kind: "array-overflow" },
+      "bug-list-null": { line: 9, kind: "null-deref" },
     };
     for (const c of CATALOG) {
       expect(wrong[c.id], `${c.id} needs a wrong answer in this table`).toBeDefined();
