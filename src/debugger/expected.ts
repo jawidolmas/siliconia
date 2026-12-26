@@ -157,5 +157,21 @@ export const GPP_EXPECTED: Record<string, { output: string; exit: number }> = {
   "cpp-dynamic-array": {
     "output": "28 8\n",
     "exit": 0
+  },
+  "cpp-counter": {
+    "output": "26\n",
+    "exit": 0
+  },
+  "cpp-destructor-order": {
+    "output": "+1+2-2+3-3+4-4+9-9-1 10\n",
+    "exit": 0
+  },
+  "cpp-owning-stack": {
+    "output": "526\n",
+    "exit": 0
+  },
+  "cpp-members-and-arrays": {
+    "output": "ppbppbppb30dqqdqq\ndqq",
+    "exit": 0
   }
 };
