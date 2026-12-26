@@ -118,7 +118,7 @@ export function assemble(input: string | AsmLine[]): Program {
     const line = i + 1;
     let t = l.text.replace(/[#;].*$/, "").trim();
     let m: RegExpExecArray | null;
-    while ((m = /^([A-Za-z_.][\w.]*):\s*(.*)$/.exec(t))) {
+    while ((m = /^([A-Za-z_.][\w.:~]*):\s*(.*)$/.exec(t))) {
       if (labels.has(m[1])) throw new AsmError(line, `Label "${m[1]}" is defined twice`);
       labels.set(m[1], prims.length);
       t = m[2];
