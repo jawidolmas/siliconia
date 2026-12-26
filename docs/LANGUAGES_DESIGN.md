@@ -77,7 +77,7 @@ special case for it would teach something untrue.
 - **Verification.** C++ reference programs run through native `g++` in `scripts/debugger_gcc_check.ts`, and
   output and exit code must match. All current C programs must still match `gcc`.
 
-## Stage 1 in detail (build this first)
+## Stage 1 in detail (done)
 
 1. `language` option through `compile`, the session and the page.
 2. `bool`, `true`, `false` (one byte) and `nullptr`.
