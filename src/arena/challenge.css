@@ -38,3 +38,7 @@
 }
 .challenge .code-label { margin: 0 0 var(--space-1); color: var(--muted); font-size: var(--text-xs); }
 .challenge pre.code { margin-bottom: var(--space-2); }
+
+/* Line numbers come from a counter, so copying the program does not copy them. */
+.challenge pre.numbered { counter-reset: line; }
+.challenge pre.numbered span::before { counter-increment: line; content: counter(line); display: inline-block; min-width: 2ch; margin-right: var(--space-3); text-align: right; color: var(--muted); }
