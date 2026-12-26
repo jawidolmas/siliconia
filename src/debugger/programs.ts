@@ -869,3 +869,165 @@ int main() {
 `,
   },
 ];
+
+/** C++ reference programs, checked against native g++ in the same way. */
+export const REF_CPP_PROGRAMS: { id: string; title: string; source: string }[] = [
+  {
+    id: "cpp-references",
+    title: "C++: references and swap",
+    source: `void swap(int &a, int &b) {
+  int t = a;
+  a = b;
+  b = t;
+}
+
+int main() {
+  int x = 3;
+  int y = 9;
+  swap(x, y);
+  int &r = x;
+  r += 1;
+  print_int(x);
+  putchar(32);
+  print_int(y);
+  putchar(10);
+  return r;
+}
+`,
+  },
+  {
+    id: "cpp-bool",
+    title: "C++: bool and nullptr",
+    source: `bool isEven(int n) {
+  return n % 2 == 0;
+}
+
+int main() {
+  bool seen = false;
+  bool big = 500;
+  int *p = nullptr;
+  for (int i = 1; i <= 5; i++) {
+    if (isEven(i)) seen = true;
+  }
+  print_int(seen);
+  print_int(big);
+  print_int(p == nullptr);
+  print_int(sizeof(bool));
+  print_int(seen + big + true);
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "cpp-new-delete",
+    title: "C++: new and delete",
+    source: `int main() {
+  int *one = new int(41);
+  int n = 6;
+  int *many = new int[n];
+  int *zeros = new int[3]();
+  for (int i = 0; i < n; i++) many[i] = i * i;
+  *one += 1;
+  print_int(*one);
+  putchar(32);
+  print_int(many[n - 1] + zeros[2]);
+  putchar(10);
+  delete one;
+  delete[] many;
+  delete[] zeros;
+  return 0;
+}
+`,
+  },
+  {
+    id: "cpp-list",
+    title: "C++: a linked list with new",
+    source: `struct Node {
+  int value;
+  Node *next;
+};
+
+void push(Node *&head, int value) {
+  Node *n = new Node;
+  n->value = value;
+  n->next = head;
+  head = n;
+}
+
+int main() {
+  Node *head = nullptr;
+  for (int i = 1; i <= 4; i++) push(head, i);
+  int sum = 0;
+  while (head != nullptr) {
+    Node *old = head;
+    sum = sum * 10 + old->value;
+    head = old->next;
+    delete old;
+  }
+  print_int(sum);
+  putchar(10);
+  return 0;
+}
+`,
+  },
+  {
+    id: "cpp-struct-ref",
+    title: "C++: passing a struct by reference",
+    source: `struct Point {
+  int x;
+  int y;
+};
+
+void move(Point &p, const int &dx) {
+  p.x += dx;
+  p.y -= dx;
+}
+
+int main() {
+  Point a = {10, 20};
+  Point *b = new Point(a);
+  int step = 3;
+  move(a, step);
+  move(*b, step);
+  move(*b, step);
+  print_int(a.x * 100 + a.y);
+  putchar(32);
+  print_int(b->x * 100 + b->y);
+  putchar(10);
+  delete b;
+  return 0;
+}
+`,
+  },
+  {
+    id: "cpp-dynamic-array",
+    title: "C++: growing an array",
+    source: `void grow(int *&data, int &capacity) {
+  int *bigger = new int[capacity * 2]();
+  for (int i = 0; i < capacity; i++) bigger[i] = data[i];
+  delete[] data;
+  data = bigger;
+  capacity *= 2;
+}
+
+int main() {
+  int capacity = 2;
+  int used = 0;
+  int *data = new int[capacity]();
+  for (int i = 1; i <= 7; i++) {
+    if (used == capacity) grow(data, capacity);
+    data[used++] = i;
+  }
+  int sum = 0;
+  for (int i = 0; i < used; i++) sum += data[i];
+  print_int(sum);
+  putchar(32);
+  print_int(capacity);
+  putchar(10);
+  delete[] data;
+  return 0;
+}
+`,
+  },
+];
