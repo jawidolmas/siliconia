@@ -17,6 +17,13 @@ describe("fieldsFor", () => {
       "", "none", "regwrite-stuck-low", "alusrc-stuck-low", "memwrite-stuck-low", "memtoreg-stuck-low", "branch-inverted", "alu-sub-as-add",
     ]);
   });
+  it("memory: line numbers on the program, a field per value, and a line with a kind", () => {
+    const predict = byId("predict-swap"), find = byId("bug-double-free");
+    expect(fieldsFor(predict).map((f) => f.key)).toEqual(["first", "a", "b"]);
+    expect(fieldsFor(find).map((f) => f.key)).toEqual(["line", "kind"]);
+    expect(caseView(predict, predict.cases[0])).toMatchObject({ numbered: true });
+    expect(caseView(find, find.cases[1])).toBeNull();
+  });
   it("cache: only the settings the learner may choose", () => {
     expect(fieldsFor(byId("cache-fit-two-blocks")).map((f) => f.key)).toEqual(["size", "ways"]);
     expect(fieldsFor(byId("cache-stride-array")).map((f) => f.key)).toEqual(["block"]);
@@ -62,6 +69,16 @@ describe("toSubmission + checkers: what the form sends is understood by the chec
     "predict-pipeline-branch-flush": { "count:mispredicts": "2", "count:squashed": "4", "count:cycles": "19" },
     "pipeline-pick-branch-policy": { branch: "2-bit" },
     "find-bug-pipeline-forwarding": { fault: "no-forward-memwb" },
+    "predict-pointer-write": { a: "9", b: "18" },
+    "predict-heap-count": { blocks: "2", bytes: "48" },
+    "predict-list-sum": { first: "9", second: "4", blocks: "3" },
+    "predict-swap": { first: "2", a: "7", b: "2" },
+    "bug-use-after-free": { line: "5", kind: "use-after-free" },
+    "bug-off-by-one": { line: "4", kind: "heap-overflow" },
+    "bug-lost-block": { line: "2", kind: "leak" },
+    "bug-double-free": { line: "6", kind: "double-free" },
+    "bug-stack-array": { line: "5", kind: "array-overflow" },
+    "bug-list-null": { line: "10", kind: "null-deref" },
   };
   for (const c of CATALOG) {
     it(`${c.id}: correct typed answer passes`, () => {
