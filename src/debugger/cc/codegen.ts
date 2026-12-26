@@ -3,8 +3,8 @@ import { ARRAY_GUARD, DATA_BASE, RODATA_BASE } from "../memmap";
 import type { VarInfo } from "../vars";
 import { constEval } from "./consteval";
 import { CompileError } from "./lexer";
-import type { DeclItem, Expr, Func, Init, Stmt, Unit } from "./parser";
-import { BOOL, CHAR, INT, UINT, VOID, array, incomplete, isBool, isInteger, isPtr, isRef, ptr, same, sizeOf, staysUnsigned, typeName, type StructType, type Type } from "./types";
+import type { DeclItem, Expr, Func, Init, MemberInit, Stmt, Unit } from "./parser";
+import { BOOL, CHAR, INT, UINT, VOID, array, incomplete, isBool, isInteger, isPtr, isRef, managed, ptr, same, sizeOf, staysUnsigned, typeName, type StructType, type Type } from "./types";
 
 interface Sig { ret: Type; params: Type[] }
 /** Built-in functions and the environment call each one makes. */
@@ -21,19 +21,24 @@ export const BUILTINS: Record<string, Sig & { num: number }> = {
 };
 
 /** Environment calls behind `new` and `delete`. They are not functions a program can call by name. */
-const SYS = { new: 10, delete: 11 };
+const SYS = { new: 10, delete: 11, liveSize: 12 };
 
 const ARITH: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem", "&": "and", "|": "or", "^": "xor", "<<": "sll", ">>": "sra" };
 const CMP = new Set(["<", ">", "<=", ">=", "==", "!="]);
 
-type Sym = { kind: "local"; off: number; type: Type; info: VarInfo } | { kind: "global"; addr: number; type: Type; info: VarInfo };
+type Sym = { kind: "local"; off: number; type: Type; info: VarInfo } | { kind: "global"; addr: number; type: Type; info: VarInfo }
+  /** A member of the object a member function was called on. */
+  | { kind: "field"; off: number; type: Type };
 /** One scalar inside a variable and what it starts as. */
 interface Leaf { off: number; type: Type; value: Expr | number }
 const LVALUE_KINDS = new Set(["var", "deref", "index", "member"]);
 /** False for a member of a struct that only exists as a temporary value, such as `make().x`. It cannot be changed. */
 const isObject = (e: Expr): boolean => (e.k === "member" ? e.arrow || isObject(e.base) : LVALUE_KINDS.has(e.k));
 /** `cont` is null in a switch that is not inside a loop. */
-interface Loop { brk: string; cont: string | null }
+/** `brkDepth` and `contDepth` say how many scopes stay open after the jump. */
+interface Loop { brk: string; cont: string | null; brkDepth: number; contDepth: number }
+/** A local object whose destructor runs when its scope ends. */
+interface Owned { off: number; type: Type }
 /** A variable whose scope is known only as labels until the program is assembled. */
 export interface PendingVar { info: VarInfo; from: string; to: string }
 export interface PendingFunc { name: string; frameAt: string; bodyAt: string; leaveAt: string; vars: PendingVar[] }
@@ -67,6 +72,7 @@ export class CodeGen {
   private strings = new Map<string, number>();
   private scopes: Map<string, Sym>[] = [];
   private loops: Loop[] = [];
+  private owned: Owned[][] = [];
   private frame = 8;
   private fn!: Func;
   /** In a function that returns a struct: the slot holding where the caller wants the result. */
@@ -102,6 +108,10 @@ export class CodeGen {
   private register(f: Func) {
     if (Object.hasOwn(BUILTINS, f.name)) this.err(f.line, `"${f.name}" is a built-in function and cannot be redefined`);
     const params = f.params.map((p) => p.type);
+    for (const t of [f.ret, ...params]) {
+      if (t.k === "struct" && managed(t)) this.err(f.line, `${typeName(t)} has a constructor or destructor, so it cannot be passed or returned by value. Use a reference or a pointer.`);
+    }
+    if (f.owner) params.unshift(ptr(f.owner));
     if (f.ret.k === "struct") {
       if (f.name === "main") this.err(f.line, '"main" returns int, not a struct');
       if (params.length > 7) this.err(f.line, `"${f.name}" returns a struct, which uses one register, so it can take at most 7 parameters`);
@@ -153,6 +163,7 @@ export class CodeGen {
   }
   /** Give a global, or a `static` local, its place in the data image. */
   private place(d: DeclItem): Extract<Sym, { kind: "global" }> {
+    if (managed(d.type)) this.err(d.line, `A global or static object with a constructor or destructor is not supported: "${d.name}"`);
     if (isRef(d.type)) this.err(d.line, `A global or static reference is not supported: "${d.name}"`);
     const type = this.resolveArray(d);
     const guard = type.k === "array" ? ARRAY_GUARD : 0;
@@ -195,6 +206,7 @@ export class CodeGen {
       for (let i = 0; i < type.n; i++) this.leaves(el, init?.items[i] ?? null, d, off + i * sz, out);
     } else if (type.k === "struct") {
       if (init && init.k === "expr") this.err(init.e.line, `A ${typeName(type)} here needs its own braces, like {1, 2}`);
+      if (init && type.cls?.private.size) this.err(d.line, `${typeName(type)} has private members, so it cannot be filled with braces`);
       if (init && init.items.length > type.fields.length) this.err(d.line, `Too many initialisers: ${typeName(type)} has ${type.fields.length} members`);
       type.fields.forEach((f, i) => this.leaves(f.type, init?.items[i] ?? null, d, off + f.offset, out));
     } else {
@@ -220,6 +232,7 @@ export class CodeGen {
     this.cur = [];
     this.scopes = [];
     this.open = [];
+    this.owned = [];
     this.fnVars = [];
     this.openScope();
     this.loops = [];
@@ -231,12 +244,26 @@ export class CodeGen {
       this.retSlot = -this.frame;
     }
     f.params.forEach((p) => { if (p.type.k === "struct") this.complete(p.type, f.line); });
-    const slots = f.params.map((p) => this.declare(p.name, p.type, f.line, "param"));
+    const params = f.owner ? [{ name: "this", type: ptr(f.owner) }, ...f.params] : f.params;
+    const slots = params.map((p) => this.declare(p.name, p.type, f.line, "param"));
     // Parameters are in scope once the prologue has stored them.
     this.fnVars.forEach((v) => this.label(v.from));
+    const body = this.cur;
+    if (f.role === "ctor") this.constructMembers(f.owner!, f.inits ?? [], f.line);
     this.stmt(f.body!);
-    this.closeScope();
+    this.closeScope(f.endLine);
     if (f.name === "main") this.emit("li a0, 0", f.endLine);
+    // Members go after the body of the destructor, however it was left. They are written before the frame is sized,
+    // because destroying an array of them needs slots of its own.
+    let members: AsmLine[] = [];
+    if (f.role === "dtor") {
+      this.cur = members = [];
+      this.openScope();
+      this.declareThisAgain(slots[0]);
+      for (const m of [...f.owner!.fields].reverse()) this.destroy(() => this.addrField(m.offset, f.endLine), m.type, f.endLine);
+      this.scopes.pop(); this.open.pop(); this.owned.pop();
+      this.cur = body;
+    }
     const n = (this.frame + 15) & ~15;
     const L = (t: string, line: number) => this.out.push({ text: t, line });
     this.out.push({ text: `${f.name}:` });
@@ -260,6 +287,7 @@ export class CodeGen {
     this.out.push({ text: `${bodyAt}:` });
     this.out.push(...this.cur);
     this.out.push({ text: `.Lret_${f.name}:` });
+    this.out.push(...members);
     for (const t of ["lw ra, -4(s0)", "lw t0, -8(s0)"]) L(t, f.endLine);
     this.out.push({ text: `${leaveAt}:` });
     for (const t of ["mv sp, s0", "mv s0, t0", "ret"]) L(t, f.endLine);
@@ -295,8 +323,11 @@ export class CodeGen {
   private openScope() {
     this.scopes.push(new Map());
     this.open.push([]);
+    this.owned.push([]);
   }
-  private closeScope() {
+  private closeScope(line: number) {
+    this.destroyFrom(this.scopes.length - 1, line);
+    this.owned.pop();
     this.scopes.pop();
     const vars = this.open.pop()!;
     if (!vars.length) return;
@@ -329,9 +360,156 @@ export class CodeGen {
       const s = this.scopes[i].get(name);
       if (s) return s;
     }
+    const field = this.fn.owner?.fields.find((f) => f.name === name);
+    if (field) return { kind: "field", off: field.offset, type: field.type };
     const g = this.globals.get(name);
     if (g) return g;
     return this.err(line, `"${name}" is not declared. Declare it with "int ${name};" before using it.`);
+  }
+
+  // ---- objects
+  private declareThisAgain(sym: Extract<Sym, { kind: "local" }>) { this.scopes[this.scopes.length - 1].set("this", sym); }
+  /** A frame slot of the compiler's own, for a value that must survive a call. */
+  private slot(): number { this.frame += 4; return -this.frame; }
+  private loadSlot(off: number, reg: string, line: number) {
+    if (fits(off)) this.emit(`lw ${reg}, ${off}(s0)`, line);
+    else { this.emit(`li t1, ${off}`, line); this.emit("add t1, s0, t1", line); this.emit(`lw ${reg}, 0(t1)`, line); }
+  }
+  private addrOff(off: number, line: number) {
+    if (fits(off)) this.emit(`addi a0, s0, ${off}`, line);
+    else { this.emit(`li a0, ${off}`, line); this.emit("add a0, s0, a0", line); }
+  }
+  /** a0 = the address of a member of `this`. */
+  private addrField(off: number, line: number) {
+    const self = this.lookup("this", line);
+    if (self.kind !== "local") return;
+    this.loadSlot(self.off, "a0", line);
+    if (off && fits(off)) this.emit(`addi a0, a0, ${off}`, line);
+    else if (off) { this.emit(`li t1, ${off}`, line); this.emit("add a0, a0, t1", line); }
+  }
+  private allowed(owner: StructType, name: string, line: number) {
+    if (owner.cls?.private.has(name) && this.fn.owner !== owner) this.err(line, `"${name}" is private in ${typeName(owner)}`);
+  }
+
+  /** Call a function, with `self` leaving the object's address in a0 when it is a member function. */
+  private invoke(name: string, b: { num: number } | null, sig: Sig, args: Expr[], e: Expr, self?: () => void): Type {
+    const line = e.line;
+    const params = self ? sig.params.slice(1) : sig.params;
+    const shown = b ? name : name.replace(/^(\w+)::\1$/, "$1");
+    if (args.length !== params.length) this.err(line, `"${shown}" takes ${params.length} argument${params.length === 1 ? "" : "s"}, but ${args.length} ${args.length === 1 ? "was" : "were"} given`);
+    const result = sig.ret.k === "struct" ? sig.ret : null;
+    if (result) this.complete(result, line);
+    if (self) { self(); this.push(line); }
+    args.forEach((a, i) => {
+      const param = params[i];
+      // A struct travels as its address, and the function called takes its own copy.
+      if (param.k === "struct") this.structValue(param, a);
+      else if (isRef(param)) this.bind(param.to, a);
+      else this.convert(param, this.rvalue(a), a, "passed as");
+      this.push(line);
+    });
+    const shift = result ? 1 : 0;
+    for (let i = sig.params.length - 1; i >= 0; i--) this.pop(`a${i + shift}`, line);
+    if (result) this.addrOff(this.tempFor(e, result), line);
+    if (b) {
+      this.emit(`li a7, ${b.num}`, line);
+      this.emit("ecall", line);
+    } else this.emit(`jal ra, ${name}`, line);
+    return sig.ret;
+  }
+
+  /** Run `body` once for each of `count` objects laid side by side, with a0 holding each one's address. */
+  private each(base: number, count: number, size: number, reverse: boolean, line: number, body: () => void) {
+    const i = this.slot(), top = this.fresh("each"), end = this.fresh("endeach");
+    if (reverse) this.loadSlot(count, "a0", line);
+    else this.emit("li a0, 0", line);
+    this.storeAt(i, "sw", "a0", line);
+    this.label(top);
+    this.loadSlot(i, "a0", line);
+    if (reverse) {
+      this.emit(`beqz a0, ${end}`, line);
+      this.emit("addi a0, a0, -1", line);
+      this.storeAt(i, "sw", "a0", line);
+    } else {
+      this.loadSlot(count, "t0", line);
+      this.emit(`bge a0, t0, ${end}`, line);
+    }
+    this.emit(`li t0, ${size}`, line);
+    this.emit("mul a0, a0, t0", line);
+    this.loadSlot(base, "t0", line);
+    this.emit("add a0, t0, a0", line);
+    body();
+    if (!reverse) {
+      this.loadSlot(i, "a0", line);
+      this.emit("addi a0, a0, 1", line);
+      this.storeAt(i, "sw", "a0", line);
+    }
+    this.emit(`j ${top}`, line);
+    this.label(end);
+  }
+  /** Call the default constructor, or the destructor, of every object in an array that starts where `addr` says. */
+  private forArray(addr: () => void, type: Type, reverse: boolean, line: number, fn: string) {
+    let t = type;
+    while (t.k === "array") t = t.of;
+    const base = this.slot(), count = this.slot();
+    addr();
+    this.storeAt(base, "sw", "a0", line);
+    this.emit(`li a0, ${sizeOf(type) / sizeOf(t)}`, line);
+    this.storeAt(count, "sw", "a0", line);
+    this.each(base, count, sizeOf(t), reverse, line, () => this.emit(`jal ra, ${fn}`, line));
+  }
+  private ctorOf(t: StructType) { return `${t.cls!.name}::${t.cls!.name}`; }
+  private dtorOf(t: StructType) { return `${t.cls!.name}::~${t.cls!.name}`; }
+
+  /** Construct what lives where `addr` says: one object, or an array of them. */
+  private construct(addr: () => void, type: Type, args: Expr[], e: Expr) {
+    let t = type;
+    while (t.k === "array") t = t.of;
+    if (t.k !== "struct" || !t.cls?.ctor) {
+      if (args.length) this.err(e.line, `${typeName(t)} has no constructor that takes arguments`);
+      return;
+    }
+    const fn = this.ctorOf(t), sig = this.sigs.get(fn)!;
+    this.allowed(t, t.cls.name, e.line);
+    if (type.k !== "array") { this.invoke(fn, null, sig, args, e, addr); return; }
+    if (args.length || sig.params.length > 1) this.err(e.line, `An array of ${typeName(t)} needs a constructor that takes nothing`);
+    this.forArray(addr, type, false, e.line, fn);
+  }
+  private destroy(addr: () => void, type: Type, line: number) {
+    let t = type;
+    while (t.k === "array") t = t.of;
+    if (t.k !== "struct" || !t.cls?.dtor) return;
+    if (type.k === "array") this.forArray(addr, type, true, line, this.dtorOf(t));
+    else { addr(); this.emit(`jal ra, ${this.dtorOf(t)}`, line); }
+  }
+  /** Destroy the objects of every scope from `depth` inwards, newest first. The scopes stay open. */
+  private destroyFrom(depth: number, line: number) {
+    for (let i = this.owned.length - 1; i >= depth; i--) {
+      for (const o of [...this.owned[i]].reverse()) this.destroy(() => this.addrOff(o.off, line), o.type, line);
+    }
+  }
+  private ownsFrom(depth: number) { return this.owned.slice(depth).some((s) => s.length > 0); }
+
+  private constructMembers(owner: StructType, inits: MemberInit[], line: number) {
+    for (const i of inits) {
+      if (!owner.fields.some((f) => f.name === i.name)) this.err(i.line, `${typeName(owner)} has no member called "${i.name}"`);
+      if (inits.filter((x) => x.name === i.name).length > 1) this.err(i.line, `"${i.name}" is initialised twice`);
+    }
+    for (const m of owner.fields) {
+      const init = inits.find((i) => i.name === m.name);
+      const at = init?.line ?? line;
+      const e: Expr = { k: "num", v: 0, line: at };
+      if (managed(m.type)) { this.construct(() => this.addrField(m.offset, at), m.type, init?.args ?? [], e); continue; }
+      if (!init) continue;
+      if (m.type.k === "array" || m.type.k === "struct" || init.args.length > 1) this.err(at, `"${m.name}" takes one plain value here`);
+      const value = init.args[0];
+      if (value) this.convert(m.type, this.rvalue(value), value, "used to initialise");
+      else this.emit("li a0, 0", at);
+      this.push(at);
+      this.addrField(m.offset, at);
+      this.pop("t0", at);
+      this.emit(`${st(m.type)} t0, 0(a0)`, at);
+    }
   }
 
   // ---- statements
@@ -356,6 +534,13 @@ export class CodeGen {
       this.bind(type.to, init.e);
       const sym = this.declare(it.name, type, it.line);
       this.storeAt(sym.off, "sw", "a0", it.line);
+      return this.visible(sym);
+    }
+    if (managed(type)) {
+      if (init) this.err(it.line, `"${it.name}" has a constructor or destructor, so it is made with ${it.name} or ${it.name}(...), not with =`);
+      const sym = this.declare(it.name, type, it.line);
+      this.construct(() => this.addrOff(sym.off, it.line), type, it.args ?? [], { k: "num", v: 0, line: it.line });
+      this.owned[this.owned.length - 1].push({ off: sym.off, type });
       return this.visible(sym);
     }
     if (type.k === "struct" && init?.k === "expr") {
@@ -400,6 +585,7 @@ export class CodeGen {
 
   /** Leave the address of a struct value in a0, checking that it is the same struct. */
   private structValue(want: StructType, e: Expr) {
+    if (managed(want)) this.err(e.line, `${typeName(want)} has a constructor or destructor, so it cannot be copied. Use a reference or a pointer.`);
     const got = this.expr(e);
     if (got !== want) this.err(e.line, `${typeName(got)} cannot be copied into ${typeName(want)}`);
   }
@@ -418,7 +604,7 @@ export class CodeGen {
       case "block":
         this.openScope();
         s.body.forEach((x) => this.stmt(x));
-        this.closeScope();
+        this.closeScope(s.endLine);
         return;
       case "decl": s.items.forEach((it) => this.localDecl(it)); return;
       case "expr": this.expr(s.e); return;
@@ -440,7 +626,7 @@ export class CodeGen {
         this.label(top);
         this.rvalue(s.cond);
         this.emit(`beqz a0, ${end}`, s.line);
-        this.loops.push({ brk: end, cont: top });
+        this.loops.push({ brk: end, cont: top, brkDepth: this.scopes.length, contDepth: this.scopes.length });
         this.stmt(s.body);
         this.loops.pop();
         this.emit(`j ${top}`, s.line);
@@ -456,14 +642,14 @@ export class CodeGen {
           this.rvalue(s.cond);
           this.emit(`beqz a0, ${end}`, s.line);
         }
-        this.loops.push({ brk: end, cont: step });
+        this.loops.push({ brk: end, cont: step, brkDepth: this.scopes.length, contDepth: this.scopes.length });
         this.stmt(s.body);
         this.loops.pop();
         this.label(step);
         if (s.step) this.expr(s.step);
         this.emit(`j ${top}`, s.line);
         this.label(end);
-        this.closeScope();
+        this.closeScope(s.line);
         return;
       }
       case "return": {
@@ -480,6 +666,13 @@ export class CodeGen {
           this.convert(ret, this.rvalue(s.e), s.e, "returned as");
           if (narrow(ret)) this.trunc("a0", ret, s.line);
         }
+        if (this.ownsFrom(0)) {
+          // The value is worked out first, then kept safe while the destructors run.
+          const keep = this.slot();
+          this.storeAt(keep, "sw", "a0", s.line);
+          this.destroyFrom(0, s.line);
+          this.loadSlot(keep, "a0", s.line);
+        }
         this.emit(`j .Lret_${this.fn.name}`, s.line);
         return;
       }
@@ -487,13 +680,14 @@ export class CodeGen {
         const l = this.loops[this.loops.length - 1];
         const to = l && (s.k === "break" ? l.brk : l.cont);
         if (!to) this.err(s.line, s.k === "break" ? '"break" can only be used inside a loop or a switch' : '"continue" can only be used inside a loop');
+        this.destroyFrom(s.k === "break" ? l.brkDepth : l.contDepth, s.line);
         this.emit(`j ${to}`, s.line);
         return;
       }
       case "do": {
         const top = this.fresh("do"), cond = this.fresh("docond"), end = this.fresh("enddo");
         this.label(top);
-        this.loops.push({ brk: end, cont: cond });
+        this.loops.push({ brk: end, cont: cond, brkDepth: this.scopes.length, contDepth: this.scopes.length });
         this.stmt(s.body);
         this.loops.pop();
         this.label(cond);
@@ -523,14 +717,15 @@ export class CodeGen {
           this.label(skip);
         }
         this.emit(`j ${marks.find((m) => m.v === null)?.label ?? end}`, s.line);
-        this.loops.push({ brk: end, cont: this.loops[this.loops.length - 1]?.cont ?? null });
+        const outer = this.loops[this.loops.length - 1];
+        this.loops.push({ brk: end, cont: outer?.cont ?? null, brkDepth: this.scopes.length, contDepth: outer?.contDepth ?? 0 });
         this.openScope();
         let at = 0;
         for (const x of s.body) {
           if (x.k === "case") this.label(marks[at++].label);
           else this.stmt(x);
         }
-        this.closeScope();
+        this.closeScope(s.line);
         this.loops.pop();
         this.label(end);
         return;
@@ -564,7 +759,7 @@ export class CodeGen {
       if (t.k !== "array") return undefined;
       t = t.of;
     }
-    return s.info;
+    return s.kind === "field" ? undefined : s.info;
   }
 
   private elemSize(t: Extract<Type, { k: "ptr" }>, line: number): number {
@@ -614,6 +809,7 @@ export class CodeGen {
   }
 
   private addrSym(s: Sym, line: number) {
+    if (s.kind === "field") return this.addrField(s.off, line);
     if (s.kind === "global") this.emit(`li a0, ${s.addr}`, line);
     else if (fits(s.off)) this.emit(`addi a0, s0, ${s.off}`, line);
     else { this.emit(`li a0, ${s.off}`, line); this.emit("add a0, s0, a0", line); }
@@ -661,6 +857,7 @@ export class CodeGen {
         if (t.k !== "struct" || !t.size) this.err(e.line, `${typeName(t)} is not defined, so it has no members to use`);
         const field = t.fields.find((f) => f.name === e.name);
         if (!field) this.err(e.line, `${typeName(t)} has no member called "${e.name}"`);
+        this.allowed(t, e.name, e.line);
         if (field.offset && fits(field.offset)) this.emit(`addi a0, a0, ${field.offset}`, e.line);
         else if (field.offset) { this.emit(`li t1, ${field.offset}`, e.line); this.emit("add a0, a0, t1", e.line); }
         return field.type;
@@ -878,16 +1075,32 @@ export class CodeGen {
         return UINT;
       }
       case "new": {
+        const built = managed(e.t);
+        const count = e.count ? this.slot() : 0;
         if (e.count) {
           const n = this.rvalue(e.count);
           if (!isInteger(n)) this.err(e.line, "The number of elements after new must be an integer");
+          if (built) this.storeAt(count, "sw", "a0", e.line);
         } else this.emit("li a0, 1", e.line);
         this.emit(`li a1, ${sizeOf(e.t)}`, e.line);
         this.emit(`li a2, ${e.zero ? 1 : 0}`, e.line);
         this.emit(`li a3, ${e.count ? 1 : 0}`, e.line);
         this.emit(`li a7, ${SYS.new}`, e.line);
         this.emit("ecall", e.line);
-        if (e.init) {
+        if (built && e.t.k === "struct") {
+          if (!e.count) {
+            this.push(e.line);
+            this.construct(() => this.emit("lw a0, 0(sp)", e.line), e.t, e.args, e);
+            this.pop("a0", e.line);
+          } else if (e.t.cls!.ctor) {
+            const fn = this.ctorOf(e.t), base = this.slot();
+            if (this.sigs.get(fn)!.params.length > 1) this.err(e.line, `An array of ${typeName(e.t)} needs a constructor that takes nothing`);
+            this.allowed(e.t, e.t.cls!.name, e.line);
+            this.storeAt(base, "sw", "a0", e.line);
+            this.each(base, count, sizeOf(e.t), false, e.line, () => this.emit(`jal ra, ${fn}`, e.line));
+            this.loadSlot(base, "a0", e.line);
+          }
+        } else if (e.init) {
           this.push(e.line);
           if (e.t.k === "struct") {
             this.structValue(e.t, e.init);
@@ -908,40 +1121,51 @@ export class CodeGen {
         const nil = e.e.k === "num" && !!e.e.nil;
         if (!isPtr(t)) this.err(e.line, `delete needs a pointer, not ${typeName(t)}`);
         if (t.to.k === "void" && !nil) this.err(e.line, "A void* cannot be deleted. Cast it to the type that was made with new.");
+        const to = t.to;
+        if (to.k === "struct" && to.cls?.dtor) {
+          this.allowed(to, `~${to.cls.name}`, e.line);
+          const p = this.slot(), skip = this.fresh("nodtor"), fn = this.dtorOf(to);
+          this.storeAt(p, "sw", "a0", e.line);
+          // Nothing is destroyed unless this is a live block. The release below reports what is wrong with it.
+          this.emit(`li a7, ${SYS.liveSize}`, e.line);
+          this.emit("ecall", e.line);
+          if (e.array) {
+            const count = this.slot();
+            this.emit(`li t0, ${sizeOf(to)}`, e.line);
+            this.emit("div a0, a0, t0", e.line);
+            this.storeAt(count, "sw", "a0", e.line);
+            this.each(p, count, sizeOf(to), true, e.line, () => this.emit(`jal ra, ${fn}`, e.line));
+          } else {
+            this.emit(`beqz a0, ${skip}`, e.line);
+            this.loadSlot(p, "a0", e.line);
+            this.emit(`jal ra, ${fn}`, e.line);
+            this.label(skip);
+          }
+          this.loadSlot(p, "a0", e.line);
+        }
         this.emit(`li a1, ${e.array ? 1 : 0}`, e.line);
         this.emit(`li a7, ${SYS.delete}`, e.line);
         this.emit("ecall", e.line);
         return VOID;
       }
+      case "mcall": {
+        const obj = e.obj;
+        const type = this.scratch(() => (LVALUE_KINDS.has(obj.k) ? this.addr(obj) : this.expr(obj)));
+        if (type.k !== "struct") this.err(e.line, `. needs an object, not ${typeName(type)}${isPtr(type) ? ". Use -> on a pointer." : ""}`);
+        if (!type.cls?.methods.has(e.name)) this.err(e.line, `${typeName(type)} has no member function called "${e.name}"`);
+        this.allowed(type, e.name, e.line);
+        const fn = `${type.cls.name}::${e.name}`;
+        return this.invoke(fn, null, this.sigs.get(fn)!, e.args, e, () => { if (LVALUE_KINDS.has(obj.k)) this.addr(obj); else this.expr(obj); });
+      }
       case "call": {
+        const owner = this.fn.owner;
+        // Inside a class, a plain name means the member function first, as in C++.
+        if (owner?.cls?.methods.has(e.name)) return this.expr({ k: "mcall", obj: { k: "deref", e: { k: "var", name: "this", line: e.line }, line: e.line }, name: e.name, args: e.args, line: e.line });
         if ((e.name === "printf" || e.name === "puts") && !this.sigs.has(e.name)) return this.print(e);
         const b = Object.hasOwn(BUILTINS, e.name) ? BUILTINS[e.name] : null;
         const sig: Sig | undefined = b ?? this.sigs.get(e.name);
         if (!sig) this.err(e.line, `Function "${e.name}" is not defined`);
-        const want = sig.params.length;
-        if (e.args.length !== want) this.err(e.line, `"${e.name}" takes ${want} argument${want === 1 ? "" : "s"}, but ${e.args.length} ${e.args.length === 1 ? "was" : "were"} given`);
-        const result = sig.ret.k === "struct" ? sig.ret : null;
-        if (result) this.complete(result, e.line);
-        e.args.forEach((a, i) => {
-          const param = sig.params[i];
-          // A struct travels as its address, and the function called takes its own copy.
-          if (param.k === "struct") this.structValue(param, a);
-          else if (isRef(param)) this.bind(param.to, a);
-          else this.convert(param, this.rvalue(a), a, "passed as");
-          this.push(e.line);
-        });
-        const shift = result ? 1 : 0;
-        for (let i = e.args.length - 1; i >= 0; i--) this.pop(`a${i + shift}`, e.line);
-        if (result) {
-          const off = this.tempFor(e, result);
-          if (fits(off)) this.emit(`addi a0, s0, ${off}`, e.line);
-          else { this.emit(`li a0, ${off}`, e.line); this.emit("add a0, s0, a0", e.line); }
-        }
-        if (b) {
-          this.emit(`li a7, ${b.num}`, e.line);
-          this.emit("ecall", e.line);
-        } else this.emit(`jal ra, ${e.name}`, e.line);
-        return sig.ret;
+        return this.invoke(e.name, b, sig, e.args, e);
       }
     }
   }
