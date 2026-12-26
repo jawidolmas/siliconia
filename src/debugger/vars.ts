@@ -47,7 +47,7 @@ export interface Place {
 export const addressOf = (v: VarInfo, fp: number): number => (v.kind === "global" ? v.at : fp + v.at);
 
 /** `a` is an array of `int`: "int[3] a". */
-export const declare = (v: VarInfo): string => `${typeName(v.type)} ${v.name}`;
+export const declare = (v: VarInfo): string => (v.type.k === "ptr" && v.type.ref ? `${typeName(v.type.to)} &${v.name}` : `${typeName(v.type)} ${v.name}`);
 
 /** An array and the address it starts at, for bounds checking. */
 export interface Span { v: VarInfo; func?: string; start: number; size: number }
