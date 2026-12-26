@@ -354,6 +354,25 @@ freed at line 14: dangling`).
 
 **Challenges and lessons.** Ten challenges (`challenges/catalog-wave5.ts`) and four lessons (pointers, stack and heap, arrays, linked lists). Predict-the-memory and find-the-bug answers are produced by running the program on the machine above. See `CHALLENGE_CATALOG.md`, wave 5.
 
+## C++ (stage 1)
+
+`compile(source, "cpp")`, or the language picker beside the source. C is the default and is unchanged. The plan for all
+stages is in `LANGUAGES_DESIGN.md`.
+
+- `bool`, `true`, `false` and `nullptr`. A struct's name is a type on its own (`Node *p`).
+- References to locals, struct members and array elements, as locals and parameters. A reference is stored as an address
+  and shown as `int &r`, with an arrow in the pointer diagram.
+- `new T`, `new T(v)`, `new T()`, `new T[n]`, `new T[n]()`, `delete` and `delete[]`. The heap table says which call made
+  each block. Releasing it the wrong way is `mismatched-free`. A `new` that cannot be satisfied stops the run with
+  `out-of-memory`, as there are no exceptions.
+- `void *` does not turn into another pointer type by itself, as in C++.
+
+Six C++ reference programs are checked against native `g++`.
+
+Limits: no functions that return a reference, no reference members, and a `const T &` needs a variable, not a value
+such as `5`. `sizeof` of a comparison or a character literal is 4 here, where g++ gives 1.
+
 ## Next
 
-1. C++ or Python, now that the planned C gaps are closed.
+1. C++ stage 2: classes, constructors and destructors.
+2. Then stages 3 and 4: overloading, virtual functions.
