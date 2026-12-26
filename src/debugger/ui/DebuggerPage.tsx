@@ -3,12 +3,12 @@ import { Badge, Button, Panel, Table, Tabs } from "../../ui-kit";
 import { FidelityBadge } from "../../ui-kit/FidelityBadge";
 import { shortcutFor } from "../../ui-kit/workspace/shortcuts";
 import { CacheOutcomes, DEFAULT_GEOMETRY, runCache } from "../cache";
-import { compile } from "../cc";
+import { compile, type Language } from "../cc";
 import { sizeOf } from "../cc/types";
 import { countOps } from "../counters";
 import { regName } from "../isa";
 import { DEFAULT_PANES, PANE_VIEWS, place, type PaneView } from "../panes";
-import { REF_C_PROGRAMS } from "../programs";
+import { REF_C_PROGRAMS, REF_CPP_PROGRAMS } from "../programs";
 import { ExperimentsPanel } from "../../ui-kit/ExperimentsPanel";
 import { DATA_BASE, HEAP_BASE, RODATA_BASE, STACK_TOP } from "../memmap";
 import { alive, lastWrite, regionAt, select, type Selection } from "../select";
@@ -57,7 +57,7 @@ const BLANK = `int main(void) {
 `;
 
 /** Compiles, then runs the whole program once so the timeline knows how long the run is, and comes back to the start. */
-const load = (source: string) => { const s = new DebugSession(compile(source).program); s.recordAll(); return s; };
+const load = (source: string, language: Language = "c") => { const s = new DebugSession(compile(source, language).program); s.recordAll(); return s; };
 const MEM_TABS = [{ id: "stack", label: "Stack" }, { id: "heap", label: "Heap" }, { id: "data", label: "Globals" }, { id: "rodata", label: "Strings" }];
 const MAX_ROWS = 64;
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ") || undefined;
@@ -65,6 +65,7 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 /** The cross-layer debugger's first panels. Everything shown is read from the trace and its simulated machine. */
 export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   const [source, setSource] = useState(SAMPLE);
+  const [language, setLanguage] = useState<Language>("c");
   const [session, setSession] = useState(() => load(SAMPLE));
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
@@ -96,14 +97,14 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
   }, [session, editing]);
 
   /** Put a new program in the editor and start it, as when Compile and run is pressed. */
-  const loadExample = (text: string) => {
-    try { setSource(text); setSession(load(text)); setPicked(null); setStoryLine(null); setWatches([]); setEditing(false); setError(""); }
+  const loadExample = (text: string, lang: Language = "c") => {
+    try { setSource(text); setLanguage(lang); setSession(load(text, lang)); setPicked(null); setStoryLine(null); setWatches([]); setEditing(false); setError(""); }
     catch (e) { setEditing(true); setError(e instanceof Error ? e.message : String(e)); }
   };
   /** Start an empty program in the editor. */
   const blank = () => { session.pause(); setSource(BLANK); setPicked(null); setStoryLine(null); setWatches([]); setError(""); setEditing(true); };
   const run = () => {
-    try { setSession(load(source)); setPicked(null); setStoryLine(null); setWatches([]); setEditing(false); setError(""); }
+    try { setSession(load(source, language)); setPicked(null); setStoryLine(null); setWatches([]); setEditing(false); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
@@ -198,7 +199,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
               { key: "a", header: "Address", render: (b) => <code>{hex(b.addr)}</code> },
               { key: "s", header: "Bytes", render: (b) => b.size, align: "right" },
               { key: "st", header: "State", render: (b) => <Badge status={b.state === "live" ? "success" : "warning"}>{b.state}</Badge> },
-              { key: "al", header: "Allocated", render: (b) => `line ${b.allocLine}` },
+              { key: "al", header: "Allocated", render: (b) => `line ${b.allocLine} (${b.by ?? "malloc"})` },
               { key: "fr", header: "Freed", render: (b) => (b.freeLine === null ? "-" : `line ${b.freeLine}`) },
             ]} />
           </Panel>
@@ -254,9 +255,17 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
       <div className={cx("dbg-grid", panes.side !== "run" && "dbg-split")}>
         <div className="dbg-col">
           <Panel title="Source" actions={<>
-            <select className="k-picker" aria-label="Open an example program" value="" onChange={(e) => { const x = REF_C_PROGRAMS.find((r) => r.id === e.target.value); if (x) { session.pause(); loadExample(x.source); } }}>
+            <select className="k-picker" aria-label="Language" value={language} onChange={(e) => { session.pause(); setLanguage(e.target.value as Language); setError(""); setEditing(true); }}>
+              <option value="c">C</option>
+              <option value="cpp">C++</option>
+            </select>
+            <select className="k-picker" aria-label="Open an example program" value="" onChange={(e) => {
+              const cpp = REF_CPP_PROGRAMS.find((r) => r.id === e.target.value), x = cpp ?? REF_C_PROGRAMS.find((r) => r.id === e.target.value);
+              if (x) { session.pause(); loadExample(x.source, cpp ? "cpp" : "c"); }
+            }}>
               <option value="">Examples…</option>
-              {REF_C_PROGRAMS.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+              <optgroup label="C">{REF_C_PROGRAMS.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}</optgroup>
+              <optgroup label="C++">{REF_CPP_PROGRAMS.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}</optgroup>
             </select>
             <Button onClick={blank}>New</Button>
             {editing
@@ -276,7 +285,7 @@ export function DebuggerPage({ picker }: { picker?: ReactNode }) {
                 </ol>
               )}
           </Panel>
-          <ExperimentsPanel labId="debugger" labTitle="Program" title="My programs" saveLabel="Save this program" defaults={{ lines: SAMPLE.split("\n") }} config={{ lines: source.split("\n") }} onLoad={(c) => { session.pause(); loadExample(c.lines.join("\n")); }} />
+          <ExperimentsPanel labId="debugger" labTitle="Program" title="My programs" saveLabel="Save this program" defaults={{ lines: SAMPLE.split("\n"), language: "c" }} config={{ lines: source.split("\n"), language }} onLoad={(c) => { session.pause(); loadExample(c.lines.join("\n"), c.language === "cpp" ? "cpp" : "c"); }} />
           <Panel title="Output">
             <pre className="dbg-out">{m.out || "No output yet."}</pre>
             {m.fault && <p className="dbg-fault" role="alert">✕ {m.fault.message}</p>}
