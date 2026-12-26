@@ -3,6 +3,7 @@ import { compile } from "./cc";
 import { GPP_EXPECTED } from "./expected";
 import { REF_CPP_PROGRAMS } from "./programs";
 import { Trace } from "./trace";
+import { CPP_SAMPLE } from "./ui/DebuggerPage";
 import { declare } from "./vars";
 import { format } from "./view";
 
@@ -117,5 +118,11 @@ describe("classes", () => {
   });
   it("leaves C structs as they were", () => {
     expect(() => compile("struct A { int x; };\n" + main("struct A a = {1}; a.x = 2;"))).not.toThrow();
+  });
+});
+
+describe("the C++ sample on the page", () => {
+  it("stops at the same mistake as the C one", () => {
+    expect(run(CPP_SAMPLE).machine.fault?.kind).toBe("use-after-free");
   });
 });
