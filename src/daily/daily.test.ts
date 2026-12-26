@@ -6,7 +6,7 @@ import { LESSONS } from "../lessons";
 import { emptyData, type AppEvent, type Attempt, type ProgressData } from "../progress/types";
 import { buildDailyPlan, checkExample, conceptMemory, DAY_MS, dayKey, dayStart, doneToday, dueConcepts, hasExample, hashSeed, INTERVAL_DAYS, int, isComplete, makeExample, mulberry32, STEP_IDS, STEP_MINUTES, stepsDone, TOTAL_MINUTES } from "./index";
 
-const NO_EXAMPLE = ["control-signals", "debugging", "write-policy", "amat"];
+const NO_EXAMPLE = ["control-signals", "debugging", "write-policy", "amat", "pointers", "heap", "arrays-bounds", "linked-lists"];
 const T0 = new Date(2026, 11, 1, 10, 0, 0).getTime();
 
 const attempt = (challengeId: string, at: number, passed: boolean): Attempt =>
@@ -36,7 +36,7 @@ describe("seeded random numbers", () => {
 });
 
 describe("fresh examples come from the engines", () => {
-  it("every concept has a generator except the four named here", () => {
+  it("every concept has a generator except the ones named here", () => {
     expect(CONCEPTS.filter((c) => !hasExample(c.id)).map((c) => c.id)).toEqual(NO_EXAMPLE);
     for (const id of NO_EXAMPLE) expect(makeExample(id, 1)).toBeNull();
   });
