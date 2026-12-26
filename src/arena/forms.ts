@@ -1,4 +1,4 @@
-import { FAULT_IDS, PIPELINE_FAULT_IDS, type ConfigureCacheInput, type ConfigurePipelineInput, type FindBugInput, type FindBugPipelineInput, type PredictCacheInput, type PredictInput, type PredictPipelineInput } from "../challenges/checkers";
+import { BUG_KINDS, FAULT_IDS, PIPELINE_FAULT_IDS, type BugKind, type MemoryBugInput, type PredictMemoryInput, type ConfigureCacheInput, type ConfigurePipelineInput, type FindBugInput, type FindBugPipelineInput, type PredictCacheInput, type PredictInput, type PredictPipelineInput } from "../challenges/checkers";
 import type { Case, Challenge, Verdict } from "../challenges";
 import type { BranchPolicy } from "../labs/pipeline/engine";
 
@@ -12,7 +12,7 @@ export interface Field {
   options?: Option[];
   hint?: string;
 }
-export interface CaseView { code?: string; codeLabel?: string; facts: string[] }
+export interface CaseView { code?: string; codeLabel?: string; /** Show a line number beside each line of code. */ numbered?: boolean; facts: string[] }
 
 export const TYPE_LABEL: Record<string, string> = {
   "predict-cpu": "Predict the execution",
@@ -22,6 +22,8 @@ export const TYPE_LABEL: Record<string, string> = {
   "predict-pipeline": "Predict the pipeline",
   "find-bug-pipeline": "Find the pipeline bug",
   "configure-pipeline": "Configure the pipeline",
+  "predict-memory": "Predict the memory",
+  "find-bug-memory": "Find the memory bug",
 };
 export const LAB_LABEL: Record<string, string> = { cpu: "CPU", cache: "Cache", ram: "RAM", pipeline: "Pipeline", debugger: "Debugger" };
 
@@ -42,6 +44,15 @@ const PIPELINE_FAULT_LABEL: Record<string, string> = {
   "no-load-use-stall": "No load-use stall",
   "no-flush": "A taken branch does not flush",
 };
+const BUG_LABEL: Record<BugKind, string> = {
+  "use-after-free": "Use after free",
+  "double-free": "Double free",
+  "heap-overflow": "Heap buffer overflow",
+  "array-overflow": "Array overflow",
+  "null-deref": "Null pointer dereference",
+  leak: "Memory leak",
+};
+
 const PIPE_COUNT_LABEL: Record<string, string> = { cycles: "Total cycles", retired: "Instructions retired", stalls: "Stall cycles", squashed: "Squashed instructions", mispredicts: "Mispredicted branches" };
 const BRANCH_ORDER: BranchPolicy[] = ["stall", "not-taken", "1-bit", "2-bit"];
 const BRANCH_LABEL: Record<string, string> = { stall: "Stall until resolved", "not-taken": "Predict not taken", "1-bit": "1-bit predictor", "2-bit": "2-bit predictor" };
@@ -109,6 +120,13 @@ export function fieldsFor(c: Challenge): Field[] {
       const free = new Set(c.cases.flatMap((k) => (k.input as ConfigurePipelineInput).free));
       return ["forwarding", "branch"].filter((k) => free.has(k as never)).map((k) => PIPELINE_FIELDS[k]);
     }
+    case "predict-memory":
+      return (c.cases[0].input as PredictMemoryInput).ask.map((a): Field => ({ key: a.key, label: a.label, kind: "text", hint: "A whole number" }));
+    case "find-bug-memory":
+      return [
+        { key: "line", label: "Line of the bug", kind: "text", hint: "A line number from the program" },
+        { key: "kind", label: "Kind of bug", kind: "select", options: [{ value: "", label: "Choose a kind" }, ...BUG_KINDS.map((k) => ({ value: k, label: BUG_LABEL[k] }))] },
+      ];
     default:
       return [];
   }
@@ -155,6 +173,13 @@ export function toSubmission(c: Challenge, values: Record<string, string>): unkn
       for (const f of fieldsFor(c)) if (v(f.key)) out[f.key] = v(f.key);
       return out;
     }
+    case "predict-memory": {
+      const out: Record<string, string> = {};
+      for (const f of fieldsFor(c)) if (v(f.key)) out[f.key] = v(f.key);
+      return { values: out };
+    }
+    case "find-bug-memory":
+      return { line: v("line"), kind: v("kind") };
     default:
       return values;
   }
@@ -241,6 +266,12 @@ export function caseView(c: Challenge, k: Case): CaseView | null {
         facts: [`Goal: ${goal}.`, `Size budget: ${i.maxSize} B.`, `You choose: ${i.free.join(", ")}.`, ...(fixed.length ? [`Fixed: ${fixed.join(", ")}.`] : [])],
       };
     }
+    case "predict-memory": {
+      const i = k.input as PredictMemoryInput;
+      return { codeLabel: "C program", code: i.source, numbered: true, facts: [`Give the values when line ${i.line} is reached, before it runs.`] };
+    }
+    case "find-bug-memory":
+      return { codeLabel: "C program", code: (k.input as MemoryBugInput).source, numbered: true, facts: [] };
     default:
       return { facts: [] };
   }
